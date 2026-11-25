@@ -26,6 +26,18 @@ extension _ExplorePanel on _HomeLandingPageState {
   bool get _panelOpen => _sheetExtent > _maxE - 0.04;
   void _togglePanel() => _toggleSheet(_minE, _maxE);
 
+  /// Quanto il pannello è scurito: 0 all'altezza di base o più in basso, 1 se
+  /// alzato. Il piccolo margine iniziale evita che si scurisca cambiando
+  /// scheda (le altezze di base sono leggermente diverse).
+  double get _dim => ((_sheetExtent - _snapFor - 0.04) / 0.12).clamp(0.0, 1.0);
+
+  /// Colore delle scritte: blu sul vetro chiaro, chiaro sul vetro scuro. Il
+  /// passaggio è più rapido di quello dello sfondo, per restare leggibile.
+  Color _onGlass(Color light, Color dark) =>
+      Color.lerp(light, dark, ((_dim - 0.3) / 0.4).clamp(0.0, 1.0))!;
+  Color get _ink => _onGlass(AppColors.bluNotte, Colors.white);
+  Color get _accent => _onGlass(AppColors.rossoGubbio, _goldSoft);
+
   static final _surface = Colors.white.withValues(alpha: 0.82);
   static final _surfaceBorder =
       Border.all(color: Colors.white.withValues(alpha: 0.9));
@@ -49,13 +61,16 @@ extension _ExplorePanel on _HomeLandingPageState {
           filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
           child: Container(
             decoration: BoxDecoration(
-              // Vetro: chiaro e quasi trasparente, il video si vede nitido.
+              // Vetro: chiaro e quasi trasparente all'altezza di base (il video
+              // si vede nitido); alzandolo si scurisce per leggere bene i nomi.
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.white.withValues(alpha: 0.30),
-                  Colors.white.withValues(alpha: 0.14),
+                  Color.lerp(Colors.white.withValues(alpha: 0.30),
+                      AppColors.bluNotte.withValues(alpha: 0.80), _dim)!,
+                  Color.lerp(Colors.white.withValues(alpha: 0.14),
+                      AppColors.bluNotte.withValues(alpha: 0.88), _dim)!,
                 ],
               ),
               borderRadius: radius,
@@ -195,8 +210,7 @@ extension _ExplorePanel on _HomeLandingPageState {
                 onPressed: _chooseVetrina,
                 icon: const Icon(Icons.edit_outlined, size: 16),
                 label: Text(_l10n.t('homeChooseVetrina')),
-                style: TextButton.styleFrom(
-                    foregroundColor: AppColors.bluNotte),
+                style: TextButton.styleFrom(foregroundColor: _ink),
               ),
             ),
         ]),
@@ -232,7 +246,8 @@ extension _ExplorePanel on _HomeLandingPageState {
         child: Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: AppColors.bluNotte.withValues(alpha: 0.07),
+            color: _onGlass(AppColors.bluNotte.withValues(alpha: 0.07),
+                Colors.white.withValues(alpha: 0.14)),
             borderRadius: BorderRadius.circular(30),
           ),
           child: Row(children: [
@@ -264,9 +279,7 @@ extension _ExplorePanel on _HomeLandingPageState {
                       children: [
                         Icon(labels[i].$1,
                             size: 17,
-                            color: tab == i
-                                ? Colors.white
-                                : AppColors.bluNotte),
+                            color: tab == i ? Colors.white : _ink),
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
@@ -276,9 +289,7 @@ extension _ExplorePanel on _HomeLandingPageState {
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: tab == i
-                                  ? Colors.white
-                                  : AppColors.bluNotte,
+                              color: tab == i ? Colors.white : _ink,
                             ),
                           ),
                         ),
@@ -306,11 +317,11 @@ extension _ExplorePanel on _HomeLandingPageState {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'serif',
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: AppColors.bluNotte,
+                color: _ink,
               ),
             ),
           ),
@@ -322,13 +333,12 @@ extension _ExplorePanel on _HomeLandingPageState {
                 children: [
                   Text(
                     _l10n.seeAllLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.rossoGubbio),
+                        color: _accent),
                   ),
-                  const Icon(Icons.chevron_right_rounded,
-                      size: 18, color: AppColors.rossoGubbio),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: _accent),
                 ],
               ),
             ),
@@ -348,9 +358,12 @@ extension _ExplorePanel on _HomeLandingPageState {
             label:
                 Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.bluNotte,
-              backgroundColor: Colors.white.withValues(alpha: 0.5),
-              side: const BorderSide(color: AppColors.grigioChiaro),
+              foregroundColor: _ink,
+              backgroundColor: _onGlass(Colors.white.withValues(alpha: 0.5),
+                  Colors.white.withValues(alpha: 0.14)),
+              side: BorderSide(
+                  color: _onGlass(AppColors.grigioChiaro,
+                      Colors.white.withValues(alpha: 0.35))),
               shape: const StadiumBorder(),
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
@@ -525,7 +538,9 @@ extension _ExplorePanel on _HomeLandingPageState {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         child: Text(
           _l10n.t('homeNoUpcomingEvents'),
-          style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+          style: TextStyle(
+              fontSize: 14,
+              color: _onGlass(AppColors.textMuted, Colors.white70)),
         ),
       );
 
@@ -544,14 +559,21 @@ extension _ExplorePanel on _HomeLandingPageState {
   /// Pannello aperto: i prossimi eventi in fila orizzontale.
   Widget _eventsRow() {
     if (_prossimiEventi.isEmpty) return _noEvents();
-    return SizedBox(
-      height: 94,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: _prossimiEventi.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (_, i) => _eventCard(_prossimiEventi[i]),
+    // Niente altezza fissa: la fila è alta quanto la scheda più alta (titolo su
+    // due righe, "In corso", testo grande) e le schede sono tutte uguali.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < _prossimiEventi.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              _eventCard(_prossimiEventi[i]),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -678,10 +700,10 @@ extension _ExplorePanel on _HomeLandingPageState {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.bluNotte,
+                      color: _ink,
                     ),
                   ),
                 ],
