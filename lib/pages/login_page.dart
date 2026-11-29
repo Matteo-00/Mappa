@@ -584,7 +584,10 @@ final double contentHeight = size.height - padding.top - padding.bottom;
                                         ],
                                       ),
                                     ),
-                                    Text(
+                                    Container(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 400),
+                                      child: Text(
                                       l10n.t('guestLoginNote'),
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
@@ -592,6 +595,7 @@ final double contentHeight = size.height - padding.top - padding.bottom;
                                         fontSize: 12.5,
                                         height: 1.4,
                                       ),
+                                    ),
                                     ),
 
                                     const SizedBox(height: 8),
