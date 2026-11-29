@@ -86,6 +86,9 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
   final ValueNotifier<bool> _videoFinished = ValueNotifier<bool>(false);
   final ValueNotifier<int> _videoReplay = ValueNotifier<int>(0);
 
+  /// Pulsante pausa/riprendi accanto all'audio.
+  final ValueNotifier<bool> _videoPaused = ValueNotifier<bool>(false);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -103,6 +106,7 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
     _videoMuted.dispose();
     _videoFinished.dispose();
     _videoReplay.dispose();
+    _videoPaused.dispose();
     _panelTab.removeListener(_onPanelTabChanged);
     _panelTab.dispose();
     _sheet.dispose();
@@ -511,6 +515,7 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
         // Video a tutto schermo; finché non è pronto (o se manca) lo sfondo di riserva.
         HomeVideoBackground(
           muted: _videoMuted,
+          paused: _videoPaused,
           finished: _videoFinished,
           replay: _videoReplay,
           // Il video non si muove quando si tira il pannello: l'inquadratura
@@ -603,7 +608,10 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
         ),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: () => _videoReplay.value++,
+          onTap: () {
+            _videoPaused.value = false;
+            _videoReplay.value++;
+          },
           child: const SizedBox(
             width: 84,
             height: 84,
@@ -629,6 +637,25 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
             icon: muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
             onTap: () => _videoMuted.value = !muted,
           ),
+        ),
+        // Pausa / riprendi: a video finito c'è già il grande "play".
+        ValueListenableBuilder<bool>(
+          valueListenable: _videoFinished,
+          builder: (context, finished, _) => finished
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _videoPaused,
+                    builder: (context, paused, _) => _glassIconButton(
+                      key: const Key('homeVideoPause'),
+                      icon: paused
+                          ? Icons.play_arrow_rounded
+                          : Icons.pause_rounded,
+                      onTap: () => _videoPaused.value = !paused,
+                    ),
+                  ),
+                ),
         ),
       ],
     );
@@ -744,10 +771,12 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
   }
 
   Widget _glassIconButton({
+    Key? key,
     required IconData icon,
     required VoidCallback onTap,
   }) {
     return Material(
+      key: key,
       color: Colors.black.withValues(alpha: 0.22),
       shape: const CircleBorder(),
       child: InkWell(

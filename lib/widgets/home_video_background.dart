@@ -47,6 +47,9 @@ class HomeVideoBackground extends StatefulWidget {
   final ValueListenable<bool> muted;
   final Widget fallback;
 
+  /// True = video in pausa (pulsante pausa della home).
+  final ValueListenable<bool>? paused;
+
   /// Diventa true quando il video è arrivato in fondo (e si è fermato sull'ultimo
   /// fotogramma), torna false quando riparte.
   final ValueNotifier<bool>? finished;
@@ -68,6 +71,7 @@ class HomeVideoBackground extends StatefulWidget {
     super.key,
     required this.muted,
     required this.fallback,
+    this.paused,
     this.finished,
     this.replay,
     this.visibleFraction = 1,
@@ -112,6 +116,7 @@ class _HomeVideoBackgroundState extends State<HomeVideoBackground>
     WidgetsBinding.instance.addObserver(this);
     widget.muted.addListener(_applyVolume);
     widget.replay?.addListener(_replay);
+    widget.paused?.addListener(_syncPlayback);
     _initVideo();
   }
 
@@ -188,7 +193,8 @@ class _HomeVideoBackgroundState extends State<HomeVideoBackground>
     final appActive =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (_pageVisible && appActive) {
+    final paused = widget.paused?.value ?? false;
+    if (_pageVisible && appActive && !paused) {
       c.play();
     } else {
       c.pause();
@@ -229,6 +235,7 @@ class _HomeVideoBackgroundState extends State<HomeVideoBackground>
     WidgetsBinding.instance.removeObserver(this);
     widget.muted.removeListener(_applyVolume);
     widget.replay?.removeListener(_replay);
+    widget.paused?.removeListener(_syncPlayback);
     _controller?.removeListener(_onVideoTick);
     _controller?.dispose();
     _fitController.dispose();
