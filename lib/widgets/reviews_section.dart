@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../services/review_service.dart';
 import '../theme/app_colors.dart';
+import 'guest_account_sheet.dart';
 import 'rating_icons.dart';
 
 /// Sezione "Recensioni degli utenti" delle schede (ristoranti, bar, hotel,
@@ -221,6 +222,28 @@ class _ReviewsSectionState extends State<ReviewsSection> {
             )
           else
             _summary(l, visible),
+          if (!loggedIn) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                key: const Key('reviewsGuestWrite'),
+                onPressed: () => showGuestAccountSheet(context),
+                icon: const Icon(Icons.lock_outline_rounded, size: 19),
+                label: Text(l.t('guestWriteReview')),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textMuted,
+                  side: const BorderSide(color: AppColors.tortora),
+                  textStyle: const TextStyle(
+                      fontSize: 14.5, fontWeight: FontWeight.w600),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (loggedIn) ...[
             const SizedBox(height: 14),
             SizedBox(
@@ -441,6 +464,10 @@ class _ReviewsSectionState extends State<ReviewsSection> {
                       _delete(r);
                       break;
                     case 'report':
+                      if (ReviewService.currentUserId == null) {
+                        showGuestAccountSheet(context);
+                        break;
+                      }
                       _report(r);
                       break;
                     case 'block':
