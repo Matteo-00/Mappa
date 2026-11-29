@@ -65,6 +65,14 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  /// Entra senza account: si vede tutto, ma niente recensioni.
+  void _continueAsGuest() {
+    context.read<AuthService>().continueAsGuest();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const HomeLandingPage()),
+    );
+  }
+
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -544,6 +552,46 @@ final double contentHeight = size.height - padding.top - padding.bottom;
                                           ),
                                         ),
                                       ],
+                                    ),
+
+                                    const SizedBox(height: 14),
+
+                                    // Accesso senza account (ospite)
+                                    TextButton(
+                                      key: const Key('loginGuest'),
+                                      onPressed: _isLoading
+                                          ? null
+                                          : _continueAsGuest,
+                                      style: TextButton.styleFrom(
+                                        foregroundColor:
+                                            const Color(0xFF162B3D),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            l10n.t('guestContinue'),
+                                            style: const TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 17,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      l10n.t('guestLoginNote'),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Colors.grey[600],
+                                        fontSize: 12.5,
+                                        height: 1.4,
+                                      ),
                                     ),
 
                                     const SizedBox(height: 8),
