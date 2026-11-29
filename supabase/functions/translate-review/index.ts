@@ -4,7 +4,10 @@
 // "Traduci" sotto le recensioni). Usa Azure Translator, come
 // translate-content, riconoscendo da solo la lingua del commento.
 //
-// - Può chiamarla qualsiasi utente collegato.
+// - Può chiamarla chiunque usi l'app, anche gli ospiti senza account: si
+//   traducono solo recensioni già pubblicate, ognuna al massimo una volta per
+//   lingua (poi la traduzione salvata viene riusata), quindi i costi restano
+//   bassi. La chiave dell'app (anon) la controlla già Supabase.
 // - La traduzione resta salvata in "recensioni_traduzioni": chi la chiede
 //   dopo la riceve subito, senza una nuova chiamata ad Azure.
 // - Se il commento è già nella lingua richiesta, torna "stessa_lingua".
@@ -43,12 +46,6 @@ Deno.serve(async (req) => {
     const db = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-
-    // ------------------------------------------------ utente collegato
-    const token = (req.headers.get("Authorization") ?? "")
-      .replace(/^Bearer\s+/i, "");
-    const { data: { user } } = await db.auth.getUser(token);
-    if (!user) return jsonResponse({ error: "Utente non autenticato" }, 401);
 
     // ------------------------------------------------ parametri
     const body = await req.json();
