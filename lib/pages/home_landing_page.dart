@@ -368,6 +368,19 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
           // Sfondo video/hero a tutto schermo
           _buildVideoBackground(midExtent),
 
+          // Tirando su il pannello oltre la posizione di base il video si
+          // oscura man mano, così l'attenzione va sul pannello.
+          IgnorePointer(
+            child: ColoredBox(
+              key: const Key('homeVideoDim'),
+              color: Colors.black.withValues(
+                alpha: 0.55 *
+                    ((_sheetExtent - midExtent) / (maxExtent - midExtent))
+                        .clamp(0.0, 1.0),
+              ),
+            ),
+          ),
+
           // Barra superiore + titolo
           SafeArea(
             child: Padding(

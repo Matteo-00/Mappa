@@ -8,8 +8,19 @@ class AuthService extends ChangeNotifier {
   bool _isAuthenticated = false;
   UserMode? _userMode;
   UserModel? _currentUser;
+  bool _isGuest = false;
 
   bool get isAuthenticated => _isAuthenticated;
+
+  /// True se si usa l'app come ospite, senza account: si può guardare tutto
+  /// ma non scrivere recensioni o segnalarle.
+  bool get isGuest => _isGuest && !_isAuthenticated;
+
+  /// Entra nell'app senza account.
+  void continueAsGuest() {
+    _isGuest = true;
+    notifyListeners();
+  }
   UserMode? get userMode => _userMode;
   UserModel? get currentUser => _currentUser;
 
@@ -20,6 +31,7 @@ class AuthService extends ChangeNotifier {
   void loginWithSupabase(Map<String, dynamic> userData) {
     _currentUser = UserModel.fromJson(userData);
     _isAuthenticated = true;
+    _isGuest = false;
     
     // Tutti gli utenti partono come turisti
     _userMode = UserMode.turista;
@@ -32,6 +44,7 @@ class AuthService extends ChangeNotifier {
     final supabase = Supabase.instance.client;
     await supabase.auth.signOut();
     
+    _isGuest = false;
     _isAuthenticated = false;
     _userMode = null;
     _currentUser = null;

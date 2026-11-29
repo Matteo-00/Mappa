@@ -8,6 +8,7 @@ import '../widgets/premium_scaffold.dart';
 import 'login_page.dart';
 import 'favorites_page.dart';
 import '../services/favorites_service.dart';
+import '../widgets/guest_account_sheet.dart';
 
 /// Schermata profilo utente che mostra le informazioni di registrazione.
 class UserProfilePage extends StatelessWidget {
@@ -27,7 +28,67 @@ class UserProfilePage extends StatelessWidget {
           children: [
             PremiumHeader(title: l10n.userNav),
             Expanded(
-              child: Center(child: Text(l10n.noAuthenticatedUser)),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Ospite: cosa può fare e come creare un account.
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.tortora),
+                      ),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.rossoGubbio
+                                  .withValues(alpha: 0.08),
+                            ),
+                            child: const Icon(
+                              Icons.person_outline_rounded,
+                              size: 32,
+                              color: AppColors.rossoGubbio,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            l10n.t('guestProfileTitle'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.bluNotte,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            l10n.t('guestProfileText'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              height: 1.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          const GuestAccountButtons(),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _buildFavoritesCard(context, l10n),
+                    const SizedBox(height: 18),
+                    _buildLanguageCard(context, l10n),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
