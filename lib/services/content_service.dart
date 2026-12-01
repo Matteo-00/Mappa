@@ -595,6 +595,25 @@ class ContentService {
   static const String storiaPaginaTranslationId =
       '00000000-0000-0000-0000-000000000001';
 
+  /// Riga ORIGINALE in italiano di un contenuto, per i form di modifica
+  /// dell'admin. I form vanno sempre aperti con l'italiano: se si usasse il
+  /// modello già tradotto (app in inglese, francese o tedesco), salvando si
+  /// sovrascriverebbe l'italiano con la traduzione. Se la lettura non riesce
+  /// restituisce null (chi chiama usa il modello che ha già).
+  static Future<T?> fetchOriginal<T>(
+    String table,
+    String id,
+    T Function(Map<String, dynamic>) fromJson,
+  ) async {
+    try {
+      final row = await _db.from(table).select().eq('id', id).maybeSingle();
+      return row == null ? null : fromJson(Map<String, dynamic>.from(row));
+    } catch (e) {
+      debugPrint('fetchOriginal($table, $id): $e');
+      return null;
+    }
+  }
+
   static Future<StoriaIntro> fetchStoriaIntro({
     String languageCode = 'it',
   }) async {
