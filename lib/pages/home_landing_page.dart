@@ -25,6 +25,8 @@ import 'bars_page.dart';
 import 'hotels_page.dart';
 import 'admin/scegli_vetrina_page.dart';
 import 'admin/review_reports_page.dart';
+import 'admin/activity_requests_page.dart';
+import '../services/activity_service.dart';
 import '../services/review_service.dart';
 import '../utils/route_observer.dart';
 import 'map_page.dart';
@@ -76,6 +78,9 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
 
   /// Solo admin: recensioni segnalate ancora da controllare (numero rosso).
   int _reportedCount = 0;
+
+  /// Admin: richieste di gestione e modifiche dei titolari da controllare.
+  int _activityCount = 0;
 
   /// Audio del video di sfondo (la musica): parte attivo, il pulsante lo
   /// toglie e lo rimette.
@@ -152,15 +157,58 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
   Future<void> _loadReportedCount() async {
     if (!context.read<AuthService>().isAdmin) return;
     final count = await ReviewService.countReported();
+    final activities = await ActivityService.countPending();
     if (!mounted) return;
-    setState(() => _reportedCount = count);
+    setState(() {
+      _reportedCount = count;
+      _activityCount = activities;
+    });
   }
 
+  /// Admin: cose da controllare (recensioni segnalate e richieste delle
+  /// attività), con il numero di quelle in attesa.
   Future<void> _openReportedReviews() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const ReviewReportsPage()),
+    final page = await showModalBottomSheet<Widget>(
+      context: context,
+      backgroundColor: AppColors.avorio,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        Widget tile(IconData icon, String title, int n, Widget target) =>
+            ListTile(
+              leading: Icon(icon, color: AppColors.rossoGubbio),
+              title: Text(title,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              trailing: n > 0
+                  ? CircleAvatar(
+                      radius: 13,
+                      backgroundColor: AppColors.rossoGubbio,
+                      child: Text('$n',
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 12)),
+                    )
+                  : const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.pop(ctx, target),
+            );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                tile(Icons.feedback_outlined, 'Recensioni segnalate',
+                    _reportedCount, const ReviewReportsPage()),
+                tile(Icons.storefront_outlined, 'Richieste attività',
+                    _activityCount, const ActivityRequestsPage()),
+              ],
+            ),
+          ),
+        );
+      },
     );
+    if (page == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
     _loadReportedCount();
   }
 
@@ -413,7 +461,7 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
                                 icon: Icons.feedback_outlined,
                                 onTap: _openReportedReviews,
                               ),
-                              _reportedCount,
+                              _reportedCount + _activityCount,
                             ),
                             const SizedBox(width: 10),
                             _glassIconButton(
