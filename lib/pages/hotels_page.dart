@@ -178,10 +178,15 @@ class _HotelsPageState extends State<HotelsPage> {
   }
 
   Future<void> _editHotel(HotelModel hotel) async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'hotel', hotel.id, HotelModel.fromJson) ??
+        hotel;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddPlacePage(isBar: false, isHotel: true, editHotel: hotel),
+        builder: (_) => AddPlacePage(isBar: false, isHotel: true, editHotel: original),
       ),
     );
     if (updated == true) {

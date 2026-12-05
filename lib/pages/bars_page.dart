@@ -176,10 +176,15 @@ class _BarsPageState extends State<BarsPage> {
   }
 
   Future<void> _editBar(BarModel bar) async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'bar', bar.id, BarModel.fromJson) ??
+        bar;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddPlacePage(isBar: true, editBar: bar),
+        builder: (_) => AddPlacePage(isBar: true, editBar: original),
       ),
     );
     if (updated == true) {

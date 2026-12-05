@@ -1007,9 +1007,14 @@ class _EventsListPageState extends State<EventsListPage> with RouteAware {
   }
 
   Future<void> _editEvent(EventModel event) async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'eventi', event.id, EventModel.fromJson) ??
+        event;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => AddEventPage(editEvent: event)),
+      MaterialPageRoute(builder: (_) => AddEventPage(editEvent: original)),
     );
     if (updated == true) {
       await _loadEvents();

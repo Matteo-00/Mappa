@@ -1,0 +1,382 @@
+// Supabase Edge Function: gestione-attivita
+//
+// "Gestisci questa attività": i titolari di ristoranti, bar, hotel,
+// agriturismi, botteghe e strutture sportive chiedono di gestire la loro
+// scheda; gli admin approvano (sempre a mano); poi il titolare propone
+// modifiche, che restano in revisione e si pubblicano da sole dopo 2 giorni
+// se nessun admin decide prima.
+//
+// Azioni (campo "azione" del corpo JSON):
+//   Utente collegato
+//     richiedi          { entity_type, entity_id, nome, telefono, messaggio }
+//     proponi           { entity_type, entity_id, dati }
+//   Admin
+//     decidi_richiesta  { id, approva: true|false, motivo? }
+//     revoca            { id }
+//     decidi_modifica   { id, approva: true|false, motivo? }
+//   Programma automatico (header x-import-secret)
+//     pubblica_scadute
+//
+// Email (Resend, chiave RESEND_API_KEY tra i "Secrets" delle funzioni):
+//   - agli admin: solo le nuove richieste di gestione;
+//   - al titolare: richiesta approvata/rifiutata, modifiche approvate,
+//     rifiutate o pubblicate in automatico.
+// Senza la chiave le email si saltano e tutto il resto funziona.
+//
+// Deploy:
+//   supabase functions deploy gestione-attivita
+
+import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+
+const TABLES = ["ristoranti", "bar", "hotel", "luoghi"];
+// Tra i "luoghi" si possono gestire solo questi tipi.
+const LUOGHI_GESTIBILI = ["agriturismo", "negozio", "sport"];
+// Campi che il titolare può cambiare (posizione, categoria, voto della
+// redazione e collegamenti restano agli admin).
+const CAMPI = ["nome", "descrizione", "indirizzo", "telefono", "sito_web", "tags", "image_url", "galleria"];
+const MAX_FOTO = 6;
+const ORE_REVISIONE = 48;
+const FROM = "Visit Gubbio <noreply@visitgubbio.eu>";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const s = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+
+// ------------------------------------------------------------------ email
+type Lang = "it" | "en" | "de" | "fr";
+const MAILS: Record<string, Record<Lang, [string, string]>> = {
+  approvata: {
+    it: ["Ora gestisci {n} su Visit Gubbio", "La tua richiesta è stata approvata: da adesso puoi modificare la scheda di {n} direttamente dall'app (testi, contatti e foto). Le modifiche vengono controllate prima della pubblicazione."],
+    en: ["You now manage {n} on Visit Gubbio", "Your request has been approved: you can now edit the page of {n} directly from the app (texts, contacts and photos). Changes are reviewed before they go live."],
+    de: ["Du verwaltest jetzt {n} bei Visit Gubbio", "Deine Anfrage wurde angenommen: Du kannst die Seite von {n} jetzt direkt in der App bearbeiten (Texte, Kontakte und Fotos). Änderungen werden vor der Veröffentlichung geprüft."],
+    fr: ["Vous gérez désormais {n} sur Visit Gubbio", "Votre demande a été acceptée : vous pouvez maintenant modifier la fiche de {n} directement depuis l'application (textes, contacts et photos). Les modifications sont vérifiées avant leur publication."],
+  },
+  rifiutata: {
+    it: ["Richiesta per {n} non approvata", "Non abbiamo potuto approvare la tua richiesta di gestire {n}.{m} Per informazioni scrivici a info@visitgubbio.eu."],
+    en: ["Request for {n} not approved", "We could not approve your request to manage {n}.{m} For more information write to info@visitgubbio.eu."],
+    de: ["Anfrage für {n} nicht angenommen", "Wir konnten deine Anfrage zur Verwaltung von {n} nicht annehmen.{m} Für Informationen schreib an info@visitgubbio.eu."],
+    fr: ["Demande pour {n} non acceptée", "Nous n'avons pas pu accepter votre demande de gestion de {n}.{m} Pour plus d'informations, écrivez à info@visitgubbio.eu."],
+  },
+  modifica_ok: {
+    it: ["Modifiche pubblicate: {n}", "Le modifiche alla scheda di {n} sono state approvate e ora sono visibili a tutti nell'app."],
+    en: ["Changes published: {n}", "The changes to the page of {n} have been approved and are now visible to everyone in the app."],
+    de: ["Änderungen veröffentlicht: {n}", "Die Änderungen an der Seite von {n} wurden angenommen und sind jetzt für alle in der App sichtbar."],
+    fr: ["Modifications publiées : {n}", "Les modifications de la fiche de {n} ont été approuvées et sont maintenant visibles par tous dans l'application."],
+  },
+  modifica_auto: {
+    it: ["Modifiche pubblicate: {n}", "Sono passati 2 giorni dall'invio: le modifiche alla scheda di {n} sono state pubblicate e ora sono visibili a tutti nell'app."],
+    en: ["Changes published: {n}", "2 days have passed since you sent them: the changes to the page of {n} have been published and are now visible to everyone in the app."],
+    de: ["Änderungen veröffentlicht: {n}", "Seit dem Senden sind 2 Tage vergangen: Die Änderungen an der Seite von {n} wurden veröffentlicht und sind jetzt für alle sichtbar."],
+    fr: ["Modifications publiées : {n}", "2 jours se sont écoulés depuis l'envoi : les modifications de la fiche de {n} ont été publiées et sont maintenant visibles par tous."],
+  },
+  modifica_no: {
+    it: ["Modifiche non pubblicate: {n}", "Le ultime modifiche alla scheda di {n} non sono state approvate.{m} Puoi correggerle e inviarle di nuovo dall'app."],
+    en: ["Changes not published: {n}", "The latest changes to the page of {n} were not approved.{m} You can correct them and send them again from the app."],
+    de: ["Änderungen nicht veröffentlicht: {n}", "Die letzten Änderungen an der Seite von {n} wurden nicht angenommen.{m} Du kannst sie in der App korrigieren und erneut senden."],
+    fr: ["Modifications non publiées : {n}", "Les dernières modifications de la fiche de {n} n'ont pas été approuvées.{m} Vous pouvez les corriger et les renvoyer depuis l'application."],
+  },
+};
+const MOTIVO: Record<Lang, string> = { it: "Motivo", en: "Reason", de: "Grund", fr: "Motif" };
+
+function esc(t: string) {
+  return t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+}
+
+function layout(title: string, body: string) {
+  return `<div style="background:#e5e1db;padding:32px 16px;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden">
+<tr><td style="background:#162b3d;padding:24px 32px;text-align:center;color:#fff;font-size:18px;font-weight:700">Visit Gubbio</td></tr>
+<tr><td style="padding:32px"><h2 style="margin:0 0 12px;color:#162b3d;font-size:20px">${esc(title)}</h2>
+<p style="margin:0;color:#5f5a54;font-size:14.5px;line-height:1.6">${body}</p></td></tr>
+<tr><td style="padding:18px 32px;text-align:center;background:#f7f4ef;color:#8c857d;font-size:11.5px">Visit Gubbio · Scopri. Vivi. Ricorda.</td></tr></table></div>`;
+}
+
+async function sendMail(to: string[], subject: string, html: string) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  const list = to.filter(Boolean);
+  if (!key || list.length === 0) return;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM, to: list, subject, html }),
+    });
+    if (!res.ok) console.error("Resend:", res.status, await res.text());
+  } catch (e) {
+    console.error("Resend:", e);
+  }
+}
+
+async function mailUtente(db: SupabaseClient, userId: string, email: string, kind: string, nome: string, motivo?: string | null) {
+  let lang: Lang = "it";
+  try {
+    const { data } = await db.auth.admin.getUserById(userId);
+    const l = String(data.user?.user_metadata?.lang ?? "it").slice(0, 2);
+    if (["it", "en", "de", "fr"].includes(l)) lang = l as Lang;
+  } catch (_) { /* si usa l'italiano */ }
+  const [subj, text] = MAILS[kind][lang];
+  const m = motivo ? ` ${MOTIVO[lang]}: ${motivo}.` : "";
+  const fill = (t: string, html: boolean) =>
+    t.replaceAll("{n}", html ? `<strong>${esc(nome)}</strong>` : nome).replaceAll("{m}", html ? esc(m) : m);
+  await sendMail([email], fill(subj, false), layout(fill(subj, false), fill(text, true)));
+}
+
+async function mailAdmin(db: SupabaseClient, r: Record<string, string>) {
+  const { data } = await db.from("utenti").select("email").eq("ruolo", "admin");
+  const to = (data ?? []).map((u) => u.email as string);
+  const body = `Nuova richiesta di gestione per <strong>${esc(r.entity_nome)}</strong>.<br><br>
+<strong>Nome:</strong> ${esc(r.nome)}<br><strong>Telefono:</strong> ${esc(r.telefono)}<br>
+<strong>Email:</strong> ${esc(r.email)}<br><br><strong>Messaggio:</strong><br>${esc(r.messaggio).replaceAll("\n", "<br>")}<br><br>
+Apri l'app con un account admin e tocca l'icona delle segnalazioni nella home per approvarla o rifiutarla.`;
+  await sendMail(to, `Richiesta di gestione: ${r.entity_nome}`, layout("Nuova richiesta di gestione", body));
+}
+
+// ------------------------------------------------------------------ utilità
+async function loadEntity(db: SupabaseClient, table: string, id: string) {
+  if (!TABLES.includes(table)) throw new HttpError(400, "Tipo di attività non valido");
+  const { data, error } = await db.from(table).select("*").eq("id", id).maybeSingle();
+  if (error || !data) throw new HttpError(404, "Attività non trovata");
+  if (table === "luoghi" && !LUOGHI_GESTIBILI.includes(String(data.tipo))) {
+    throw new HttpError(400, "Questa attività non si può gestire");
+  }
+  return data as Record<string, unknown>;
+}
+
+function cleanDati(raw: Record<string, unknown>, supabaseUrl: string) {
+  const out: Record<string, unknown> = {};
+  if ("nome" in raw) {
+    const v = s(raw.nome, 120);
+    if (v.length < 2) throw new HttpError(400, "Il nome è troppo corto");
+    out.nome = v;
+  }
+  if ("descrizione" in raw) out.descrizione = s(raw.descrizione, 3000);
+  if ("indirizzo" in raw) out.indirizzo = s(raw.indirizzo, 200);
+  if ("telefono" in raw) {
+    const v = s(raw.telefono, 30);
+    if (v && !/^[+0-9 ()./-]{5,30}$/.test(v)) throw new HttpError(400, "Numero di telefono non valido");
+    out.telefono = v || null;
+  }
+  if ("sito_web" in raw) {
+    let v = s(raw.sito_web, 300);
+    if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
+    if (v) {
+      try { new URL(v); } catch (_) { throw new HttpError(400, "Indirizzo del sito non valido"); }
+    }
+    out.sito_web = v || null;
+  }
+  if ("tags" in raw) {
+    const list = Array.isArray(raw.tags) ? raw.tags : [];
+    out.tags = list.map((t) => s(t, 40)).filter(Boolean).slice(0, 8);
+  }
+  // Foto: solo immagini caricate sul nostro spazio Supabase.
+  const ours = (u: unknown) => typeof u === "string" && u.startsWith(`${supabaseUrl}/storage/v1/object/public/immagini/`);
+  if ("image_url" in raw) {
+    if (raw.image_url && !ours(raw.image_url)) throw new HttpError(400, "Foto non valida");
+    out.image_url = raw.image_url || null;
+  }
+  if ("galleria" in raw) {
+    const list = Array.isArray(raw.galleria) ? raw.galleria : [];
+    if (list.length > MAX_FOTO) throw new HttpError(400, `Massimo ${MAX_FOTO} foto`);
+    out.galleria = list.map((f) => {
+      const o = f as Record<string, unknown>;
+      if (!ours(o?.url) || (o.thumb && !ours(o.thumb))) throw new HttpError(400, "Foto non valida");
+      return { url: o.url, thumb: o.thumb || o.url };
+    });
+  }
+  return out;
+}
+
+async function translate(supabaseUrl: string, serviceKey: string, table: string, id: string) {
+  try {
+    await fetch(`${supabaseUrl}/functions/v1/translate-content`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ entity_type: table, entity_id: id }),
+    });
+  } catch (e) {
+    console.error("translate-content:", e);
+  }
+}
+
+async function applyEdit(
+  db: SupabaseClient, supabaseUrl: string, serviceKey: string,
+  edit: Record<string, unknown>, stato: string,
+) {
+  const table = String(edit.entity_type);
+  const id = String(edit.entity_id);
+  const dati = cleanDati(edit.dati as Record<string, unknown>, supabaseUrl);
+  const { error } = await db.from(table).update(dati).eq("id", id);
+  if (error) throw error;
+  await db.from("modifiche_attivita")
+    .update({ stato, deciso_at: new Date().toISOString() }).eq("id", edit.id);
+  const testo = ["nome", "descrizione", "indirizzo", "tags"].some((k) => k in dati);
+  if (testo) await translate(supabaseUrl, serviceKey, table, id);
+  const { data: u } = await db.from("utenti").select("email").eq("id", edit.user_id).maybeSingle();
+  if (u?.email) {
+    await mailUtente(db, String(edit.user_id), u.email, stato === "pubblicata_auto" ? "modifica_auto" : "modifica_ok",
+      String(dati.nome ?? edit.entity_nome ?? ""));
+  }
+}
+
+// ------------------------------------------------------------------ main
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const db = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const body = await req.json().catch(() => ({}));
+    const azione = String(body?.azione ?? "");
+
+    // -------------------------------------------- programma automatico
+    if (azione === "pubblica_scadute") {
+      const secret = req.headers.get("x-import-secret") ?? "";
+      const { data: ok } = await db.rpc("verifica_segreto_import", { segreto: secret });
+      if (ok !== true) return json({ error: "Non autorizzato" }, 403);
+      const limite = new Date(Date.now() - ORE_REVISIONE * 3600 * 1000).toISOString();
+      const { data: scadute } = await db.from("modifiche_attivita").select("*")
+        .eq("stato", "in_revisione").lt("created_at", limite);
+      let pubblicate = 0;
+      for (const e of scadute ?? []) {
+        // Pubblica solo se chi l'ha inviata gestisce ancora l'attività.
+        const { data: g } = await db.from("gestioni_attivita").select("id")
+          .eq("entity_type", e.entity_type).eq("entity_id", e.entity_id)
+          .eq("user_id", e.user_id).eq("stato", "approvata").maybeSingle();
+        if (!g) {
+          await db.from("modifiche_attivita").update({ stato: "rifiutata", motivo: "Gestione non più attiva", deciso_at: new Date().toISOString() }).eq("id", e.id);
+          continue;
+        }
+        try {
+          await applyEdit(db, supabaseUrl, serviceKey, e, "pubblicata_auto");
+          pubblicate++;
+        } catch (err) {
+          console.error("pubblica_scadute", e.id, err);
+        }
+      }
+      return json({ pubblicate });
+    }
+
+    // -------------------------------------------- utente collegato
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: { user } } = await db.auth.getUser(token);
+    if (!user) return json({ error: "Accedi con il tuo account" }, 401);
+    const { data: me } = await db.from("utenti").select("ruolo, email").eq("id", user.id).maybeSingle();
+    const isAdmin = me?.ruolo === "admin";
+
+    if (azione === "richiedi") {
+      const table = String(body.entity_type);
+      const id = String(body.entity_id);
+      const ent = await loadEntity(db, table, id);
+      const nome = s(body.nome, 120);
+      const telefono = s(body.telefono, 30);
+      const messaggio = s(body.messaggio, 2000);
+      if (nome.length < 3) throw new HttpError(400, "Inserisci nome e cognome");
+      if (!/^[+0-9 ()./-]{6,30}$/.test(telefono)) throw new HttpError(400, "Numero di telefono non valido");
+      if (messaggio.length < 50) throw new HttpError(400, "Il messaggio deve avere almeno 50 caratteri");
+      const { data: taken } = await db.from("gestioni_attivita").select("user_id")
+        .eq("entity_type", table).eq("entity_id", id).eq("stato", "approvata").maybeSingle();
+      if (taken) {
+        throw new HttpError(409, taken.user_id === user.id ? "Gestisci già questa attività" : "Questa attività ha già un gestore");
+      }
+      const row = {
+        entity_type: table, entity_id: id, entity_nome: String(ent.nome ?? ""),
+        user_id: user.id, nome, telefono, email: String(me?.email ?? user.email ?? ""), messaggio,
+      };
+      const { error } = await db.from("gestioni_attivita").insert(row);
+      if (error) {
+        if (error.code === "23505") throw new HttpError(409, "Hai già una richiesta in attesa per questa attività");
+        throw error;
+      }
+      await mailAdmin(db, row as unknown as Record<string, string>);
+      return json({ ok: true });
+    }
+
+    if (azione === "proponi") {
+      const table = String(body.entity_type);
+      const id = String(body.entity_id);
+      const ent = await loadEntity(db, table, id);
+      const { data: g } = await db.from("gestioni_attivita").select("id")
+        .eq("entity_type", table).eq("entity_id", id).eq("user_id", user.id)
+        .eq("stato", "approvata").maybeSingle();
+      if (!g) throw new HttpError(403, "Non gestisci questa attività");
+      const raw = (body.dati ?? {}) as Record<string, unknown>;
+      const dati = cleanDati(Object.fromEntries(Object.entries(raw).filter(([k]) => CAMPI.includes(k))), supabaseUrl);
+      if (Object.keys(dati).length === 0) throw new HttpError(400, "Nessuna modifica");
+      const precedenti = Object.fromEntries(Object.keys(dati).map((k) => [k, ent[k] ?? null]));
+      // Una nuova proposta sostituisce quella ancora in revisione.
+      await db.from("modifiche_attivita").delete()
+        .eq("entity_type", table).eq("entity_id", id).eq("stato", "in_revisione");
+      const { error } = await db.from("modifiche_attivita").insert({
+        entity_type: table, entity_id: id, entity_nome: String(ent.nome ?? ""),
+        user_id: user.id, dati, precedenti,
+      });
+      if (error) throw error;
+      return json({ ok: true });
+    }
+
+    // -------------------------------------------- admin
+    if (!isAdmin) return json({ error: "Solo gli amministratori" }, 403);
+    const now = new Date().toISOString();
+
+    if (azione === "decidi_richiesta") {
+      const { data: r } = await db.from("gestioni_attivita").select("*").eq("id", body.id).maybeSingle();
+      if (!r || r.stato !== "in_attesa") throw new HttpError(404, "Richiesta non trovata o già decisa");
+      const approva = body.approva === true;
+      const motivo = s(body.motivo, 500) || null;
+      const { error } = await db.from("gestioni_attivita")
+        .update({ stato: approva ? "approvata" : "rifiutata", motivo, deciso_at: now }).eq("id", r.id);
+      if (error) {
+        if (error.code === "23505") throw new HttpError(409, "Questa attività ha già un gestore approvato");
+        throw error;
+      }
+      await mailUtente(db, r.user_id, r.email, approva ? "approvata" : "rifiutata", r.entity_nome ?? "", motivo);
+      return json({ ok: true });
+    }
+
+    if (azione === "revoca") {
+      const { error } = await db.from("gestioni_attivita")
+        .update({ stato: "revocata", deciso_at: now }).eq("id", body.id).eq("stato", "approvata");
+      if (error) throw error;
+      return json({ ok: true });
+    }
+
+    if (azione === "decidi_modifica") {
+      const { data: e } = await db.from("modifiche_attivita").select("*").eq("id", body.id).maybeSingle();
+      if (!e || e.stato !== "in_revisione") throw new HttpError(404, "Modifica non trovata o già decisa");
+      if (body.approva === true) {
+        await applyEdit(db, supabaseUrl, serviceKey, e, "approvata");
+      } else {
+        const motivo = s(body.motivo, 500) || null;
+        await db.from("modifiche_attivita").update({ stato: "rifiutata", motivo, deciso_at: now }).eq("id", e.id);
+        const { data: u } = await db.from("utenti").select("email").eq("id", e.user_id).maybeSingle();
+        if (u?.email) await mailUtente(db, e.user_id, u.email, "modifica_no", e.entity_nome ?? "", motivo);
+      }
+      return json({ ok: true });
+    }
+
+    return json({ error: "Azione sconosciuta" }, 400);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error("gestione-attivita:", e);
+    return json({ error: String((e as Error)?.message ?? e) }, 500);
+  }
+});

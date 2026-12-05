@@ -183,6 +183,11 @@ class _RegisterPageState extends State<RegisterPage> {
         errorMessage = l10n.weakPassword;
       } else if (errorString.contains('invalid email')) {
         errorMessage = l10n.invalidEmail;
+      } else if (errorString.contains('sending') ||
+          errorString.contains('confirmation email') ||
+          errorString.contains('unexpected_failure')) {
+        // Mail di conferma non partita (es. dominio di Resend non verificato)
+        errorMessage = l10n.t('regEmailSendError');
       } else if (errorString.contains('network') ||
           errorString.contains('connection')) {
         errorMessage = l10n.connectionError;

@@ -166,10 +166,15 @@ class _LuoghiPageState extends State<LuoghiPage> {
   }
 
   Future<void> _edit(LuogoModel luogo) async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'luoghi', luogo.id, LuogoModel.fromJson) ??
+        luogo;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddLuogoPage(tipo: _tipo, editLuogo: luogo),
+        builder: (_) => AddLuogoPage(tipo: _tipo, editLuogo: original),
       ),
     );
     if (updated == true) await _load();

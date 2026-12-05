@@ -178,10 +178,15 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
   }
 
   Future<void> _editRestaurant(RestaurantModel restaurant) async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'ristoranti', restaurant.id, RestaurantModel.fromJson) ??
+        restaurant;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddPlacePage(isBar: false, editRestaurant: restaurant),
+        builder: (_) => AddPlacePage(isBar: false, editRestaurant: original),
       ),
     );
     if (updated == true) {

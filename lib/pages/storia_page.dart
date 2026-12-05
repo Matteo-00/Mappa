@@ -161,9 +161,14 @@ class _StoriaPageState extends State<StoriaPage> {
   }
 
   Future<void> _editContent(StoriaContenuto c) async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'storia_contenuti', c.id, StoriaContenuto.fromJson) ??
+        c;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => AddStoriaContentPage(editContenuto: c)),
+      MaterialPageRoute(builder: (_) => AddStoriaContentPage(editContenuto: original)),
     );
     if (updated == true) _load();
   }
@@ -196,9 +201,14 @@ class _StoriaPageState extends State<StoriaPage> {
   }
 
   Future<void> _editEpoca(StoriaEpoca e) async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'storia_epoche', e.id, StoriaEpoca.fromJson) ??
+        e;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => AddStoriaEpocaPage(editEpoca: e)),
+      MaterialPageRoute(builder: (_) => AddStoriaEpocaPage(editEpoca: original)),
     );
     if (updated == true) _load();
   }
@@ -240,9 +250,13 @@ class _StoriaPageState extends State<StoriaPage> {
   }
 
   Future<void> _editIntro() async {
+    final italian = await ContentService.fetchStoriaIntro();
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => EditStoriaIntroPage(intro: _intro)),
+      // Sempre il testo italiano: con l'app in un'altra lingua _intro è
+      // tradotto e salvandolo si sovrascriverebbe l'italiano.
+      MaterialPageRoute(builder: (_) => EditStoriaIntroPage(intro: italian)),
     );
     if (updated == true) _load();
   }

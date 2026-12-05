@@ -13,6 +13,7 @@ import '../widgets/premium_scaffold.dart';
 import '../widgets/rating_icons.dart';
 import '../widgets/reviews_section.dart';
 import '../widgets/favorite_button.dart';
+import '../widgets/activity_section.dart';
 import '../services/content_service.dart';
 import '../services/review_service.dart';
 import 'map_page.dart';
@@ -279,6 +280,13 @@ class RestaurantDetailPage extends StatelessWidget {
 
                   if (extraSection != null) extraSection!,
 
+                  // "Menu e foto" / "Listino e foto" / "Galleria"
+                  if (ContentService.isRemoteId(restaurant.id))
+                    ActivityGallerySection(
+                      mapKind: mapKind,
+                      id: restaurant.id,
+                    ),
+
                   if (restaurant.phoneNumber != null ||
                       restaurant.website != null) ...[
                     const SizedBox(height: 20),
@@ -337,6 +345,14 @@ class RestaurantDetailPage extends StatelessWidget {
                     fontSize: 14,
                     suffix: true,
                   ),
+
+                  // "Sei il titolare? Gestisci questa attività"
+                  if (ContentService.isRemoteId(restaurant.id))
+                    ActivityOwnerTile(
+                      mapKind: mapKind,
+                      id: restaurant.id,
+                      name: restaurant.name,
+                    ),
 
                   if (_reviewsEntity != null) ...[
                     const SizedBox(height: 20),

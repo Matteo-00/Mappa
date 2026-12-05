@@ -37,10 +37,15 @@ class _StoriaDetailPageState extends State<StoriaDetailPage> {
   }
 
   Future<void> _edit() async {
+    // Il form lavora sempre sul testo originale in italiano.
+    final original = await ContentService.fetchOriginal(
+        'storia_contenuti', _contenuto.id, StoriaContenuto.fromJson) ??
+        _contenuto;
+    if (!mounted) return;
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddStoriaContentPage(editContenuto: _contenuto),
+        builder: (_) => AddStoriaContentPage(editContenuto: original),
       ),
     );
     if (updated == true && mounted) {
