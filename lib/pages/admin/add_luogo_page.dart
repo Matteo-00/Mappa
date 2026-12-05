@@ -9,6 +9,9 @@ import '../../models/storia_model.dart';
 import '../../services/content_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/rating_icons.dart';
+import '../../widgets/gallery_editor.dart';
+import '../../services/activity_service.dart';
+import '../map_page.dart' show MapKind;
 import 'admin_widgets.dart';
 import 'storia_picker_sheet.dart';
 
@@ -30,6 +33,12 @@ class AddLuogoPage extends StatefulWidget {
 
 class _AddLuogoPageState extends State<AddLuogoPage> {
   final _formKey = GlobalKey<FormState>();
+  final _gallery = GalleryEditorController();
+  static const _galleryTable = 'luoghi';
+  String? get _galleryId => widget.editLuogo?.id;
+  bool get _hasGallery => ActivityService.tableFor(widget.tipo.db) != null;
+  String get _galleryTitle =>
+      widget.tipo.db == MapKind.agriturismo ? 'Listino e foto' : 'Galleria';
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _address = TextEditingController();
@@ -247,6 +256,12 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
         await ContentService.addLuogo(luogo);
       }
 
+      // Foto (listino / galleria): si salvano solo se cambiate.
+      final id = _galleryId;
+      if (_hasGallery && id != null && ContentService.isRemoteId(id)) {
+        await _gallery.saveIfChanged(_galleryTable, id);
+      }
+
       if (!mounted) return;
       Navigator.pop(context, true);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -281,6 +296,15 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
                 _imageName = name;
               },
             ),
+            if (_hasGallery) ...[
+            const SizedBox(height: 22),
+            GalleryEditorField(
+              table: _galleryTable,
+              id: _galleryId,
+              title: _galleryTitle,
+              controller: _gallery,
+            ),
+            ],
             const SizedBox(height: 16),
             TextFormField(
               controller: _name,
