@@ -145,8 +145,10 @@ async function mailUtente(db: SupabaseClient, userId: string, email: string, kin
   await sendMail([email], fill(subj, false), layout(fill(subj, false), fill(text, true) + extraHtml));
 }
 
-async function mailAdmin(_db: SupabaseClient, r: Record<string, string>) {
-  const to = [ADMIN_EMAIL];
+async function mailAdmin(db: SupabaseClient, r: Record<string, string>) {
+  // Tutti gli account admin, più la casella info@visitgubbio.eu.
+  const { data } = await db.from("utenti").select("email").eq("ruolo", "admin");
+  const to = [...new Set([ADMIN_EMAIL, ...(data ?? []).map((u) => u.email as string)])];
   const body = `Nuova richiesta di gestione per <strong>${esc(r.entity_nome)}</strong>.<br><br>
 <strong>Nome:</strong> ${esc(r.nome)}<br><strong>Telefono:</strong> ${esc(r.telefono)}<br>
 <strong>Email:</strong> ${esc(r.email)}<br><br><strong>Messaggio:</strong><br>${esc(r.messaggio).replaceAll("\n", "<br>")}<br><br>
