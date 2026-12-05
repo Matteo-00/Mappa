@@ -37,6 +37,8 @@ const CAMPI = ["nome", "descrizione", "indirizzo", "telefono", "sito_web", "tags
 const MAX_FOTO = 6;
 const ORE_REVISIONE = 48;
 const FROM = "Visit Gubbio <noreply@visitgubbio.eu>";
+// Dove arrivano gli avvisi per gli admin (nuove richieste di gestione).
+const ADMIN_EMAIL = "info@visitgubbio.eu";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -61,6 +63,12 @@ const s = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 // ------------------------------------------------------------------ email
 type Lang = "it" | "en" | "de" | "fr";
 const MAILS: Record<string, Record<Lang, [string, string]>> = {
+  ricevuta: {
+    it: ["Abbiamo ricevuto la tua richiesta per {n}", "Grazie! Abbiamo ricevuto la tua richiesta di gestire {n} su Visit Gubbio. La verificheremo il prima possibile, di solito con una telefonata, e ti scriveremo appena sarà approvata.{m}"],
+    en: ["We have received your request for {n}", "Thank you! We have received your request to manage {n} on Visit Gubbio. We will check it as soon as possible, usually with a phone call, and email you once it is approved.{m}"],
+    de: ["Wir haben deine Anfrage für {n} erhalten", "Danke! Wir haben deine Anfrage zur Verwaltung von {n} bei Visit Gubbio erhalten. Wir prüfen sie so schnell wie möglich, meist mit einem Anruf, und schreiben dir, sobald sie angenommen ist.{m}"],
+    fr: ["Nous avons bien reçu votre demande pour {n}", "Merci ! Nous avons bien reçu votre demande de gestion de {n} sur Visit Gubbio. Nous la vérifierons au plus vite, en général par téléphone, et vous écrirons dès qu'elle sera acceptée.{m}"],
+  },
   approvata: {
     it: ["Ora gestisci {n} su Visit Gubbio", "La tua richiesta è stata approvata: da adesso puoi modificare la scheda di {n} direttamente dall'app (testi, contatti e foto). Le modifiche vengono controllate prima della pubblicazione."],
     en: ["You now manage {n} on Visit Gubbio", "Your request has been approved: you can now edit the page of {n} directly from the app (texts, contacts and photos). Changes are reviewed before they go live."],
@@ -123,7 +131,7 @@ async function sendMail(to: string[], subject: string, html: string) {
   }
 }
 
-async function mailUtente(db: SupabaseClient, userId: string, email: string, kind: string, nome: string, motivo?: string | null) {
+async function mailUtente(db: SupabaseClient, userId: string, email: string, kind: string, nome: string, motivo?: string | null, extraHtml = "") {
   let lang: Lang = "it";
   try {
     const { data } = await db.auth.admin.getUserById(userId);
@@ -134,12 +142,13 @@ async function mailUtente(db: SupabaseClient, userId: string, email: string, kin
   const m = motivo ? ` ${MOTIVO[lang]}: ${motivo}.` : "";
   const fill = (t: string, html: boolean) =>
     t.replaceAll("{n}", html ? `<strong>${esc(nome)}</strong>` : nome).replaceAll("{m}", html ? esc(m) : m);
-  await sendMail([email], fill(subj, false), layout(fill(subj, false), fill(text, true)));
+  await sendMail([email], fill(subj, false), layout(fill(subj, false), fill(text, true) + extraHtml));
 }
 
 async function mailAdmin(db: SupabaseClient, r: Record<string, string>) {
+  // Tutti gli account admin, più la casella info@visitgubbio.eu.
   const { data } = await db.from("utenti").select("email").eq("ruolo", "admin");
-  const to = (data ?? []).map((u) => u.email as string);
+  const to = [...new Set([ADMIN_EMAIL, ...(data ?? []).map((u) => u.email as string)])];
   const body = `Nuova richiesta di gestione per <strong>${esc(r.entity_nome)}</strong>.<br><br>
 <strong>Nome:</strong> ${esc(r.nome)}<br><strong>Telefono:</strong> ${esc(r.telefono)}<br>
 <strong>Email:</strong> ${esc(r.email)}<br><br><strong>Messaggio:</strong><br>${esc(r.messaggio).replaceAll("\n", "<br>")}<br><br>
@@ -306,7 +315,11 @@ Deno.serve(async (req) => {
         if (error.code === "23505") throw new HttpError(409, "Hai già una richiesta in attesa per questa attività");
         throw error;
       }
+      // Avviso agli admin (info@visitgubbio.eu) e conferma a chi ha fatto
+      // la richiesta, con il riepilogo dei dati inviati.
       await mailAdmin(db, row as unknown as Record<string, string>);
+      await mailUtente(db, user.id, row.email, "ricevuta", row.entity_nome, null,
+        `<br><br><strong>${esc(row.nome)}</strong> · ${esc(row.telefono)}<br>${esc(row.messaggio).replaceAll("\n", "<br>")}`);
       return json({ ok: true });
     }
 
