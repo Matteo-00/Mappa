@@ -10,6 +10,7 @@ import '../../models/restaurant_model.dart';
 import '../../services/content_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/rating_icons.dart';
+import '../../widgets/gallery_editor.dart';
 import 'admin_widgets.dart';
 
 /// Form per aggiungere o modificare un ristorante, un bar o un hotel
@@ -45,6 +46,12 @@ class AddPlacePage extends StatefulWidget {
 
 class _AddPlacePageState extends State<AddPlacePage> {
   final _formKey = GlobalKey<FormState>();
+  final _gallery = GalleryEditorController();
+  String get _galleryTable =>
+      widget.isHotel ? 'hotel' : (widget.isBar ? 'bar' : 'ristoranti');
+  String? get _galleryId =>
+      widget.editHotel?.id ?? widget.editBar?.id ?? widget.editRestaurant?.id;
+  String get _galleryTitle => widget.isHotel ? 'Listino e foto' : 'Menu e foto';
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _address = TextEditingController();
@@ -227,6 +234,12 @@ class _AddPlacePageState extends State<AddPlacePage> {
         }
       }
 
+      // Foto (menu / listino): si salvano solo se cambiate.
+      final id = _galleryId;
+      if (id != null && ContentService.isRemoteId(id)) {
+        await _gallery.saveIfChanged(_galleryTable, id);
+      }
+
       if (!mounted) return;
       Navigator.pop(context, true);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -264,6 +277,13 @@ class _AddPlacePageState extends State<AddPlacePage> {
                 _imageBytes = bytes;
                 _imageName = name;
               },
+            ),
+            const SizedBox(height: 22),
+            GalleryEditorField(
+              table: _galleryTable,
+              id: _galleryId,
+              title: _galleryTitle,
+              controller: _gallery,
             ),
             const SizedBox(height: 16),
             TextFormField(
