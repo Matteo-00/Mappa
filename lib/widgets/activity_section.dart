@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../theme/app_colors.dart';
 import 'guest_account_sheet.dart';
+import 'welcome_email_fields.dart';
 
 AppLocalizations _l(BuildContext context) =>
     AppLocalizations.of(context.watch<LanguageService>().currentLanguageCode);
@@ -283,6 +284,24 @@ class _ActivityOwnerTileState extends State<ActivityOwnerTile> {
               onPressed: () => _openEdit(st, asAdmin: true),
               icon: const Icon(Icons.photo_library_outlined, size: 19),
               label: Text(l.t('adminActivityEdit')),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.rossoGubbio,
+                padding: EdgeInsets.zero,
+              ),
+            ),
+          ));
+          children.add(Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('adminWelcomeEmail'),
+              onPressed: () => showWelcomeEmailDialog(
+                context,
+                table: table,
+                id: widget.id,
+                name: widget.name,
+              ),
+              icon: const Icon(Icons.mark_email_read_outlined, size: 19),
+              label: const Text('Invia email di benvenuto (admin)'),
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.rossoGubbio,
                 padding: EdgeInsets.zero,

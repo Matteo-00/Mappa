@@ -326,6 +326,28 @@ class ActivityService {
     return res['inviata'] == true;
   }
 
+  /// Ultima email di benvenuto inviata a questa attività (solo admin).
+  static Future<({String email, DateTime date})?> lastWelcome(
+      String table, String id) async {
+    try {
+      final row = await _db
+          .from('benvenuti_attivita')
+          .select('email, created_at')
+          .eq('entity_type', table)
+          .eq('entity_id', id)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      if (row == null) return null;
+      return (
+        email: row['email'].toString(),
+        date: DateTime.parse(row['created_at'].toString()).toLocal(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> requestClaim({
     required String table,
     required String id,
