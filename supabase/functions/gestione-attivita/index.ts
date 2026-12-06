@@ -164,7 +164,8 @@ Se qualche informazione non è corretta, o vuoi raccontarci una novità, rispond
 <a href="${APP_URL}" style="display:inline-block;background:#b13b2e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Scarica l'app Visit Gubbio</a><br><br>
 Grazie e buon lavoro!<br>
 <strong>Lo staff di Visit Gubbio</strong><br>
-<a href="mailto:info@visitgubbio.eu" style="color:#b13b2e">info@visitgubbio.eu</a> · <a href="https://visitgubbio.eu" style="color:#b13b2e">visitgubbio.eu</a>`;
+<a href="mailto:info@visitgubbio.eu" style="color:#b13b2e">info@visitgubbio.eu</a> · <a href="https://visitgubbio.eu" style="color:#b13b2e">visitgubbio.eu</a>
+<br><br><span style="font-size:11.5px;color:#8c857d;line-height:1.5">Hai ricevuto questo messaggio perché il tuo indirizzo è pubblicato tra i contatti della tua attività. È un messaggio unico: non ti scriveremo altro senza il tuo consenso. Per non essere più contattato o per cancellare i tuoi dati rispondi a questa email. <a href="https://visitgubbio.eu/privacy-policy.html#contatti-attivita" style="color:#8c857d">Informativa privacy</a></span>`;
   return { subject: `${nome} è su Visit Gubbio`, html: layout(`Benvenuti su Visit Gubbio!`, body) };
 }
 
