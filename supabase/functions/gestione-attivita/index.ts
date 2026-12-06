@@ -157,7 +157,7 @@ function mailBenvenuto(nome: string, titolare: string, table: string, tipo: unkn
   const n = `<strong>${esc(nome)}</strong>`;
   const saluto = titolare ? `Buongiorno ${esc(titolare)},` : "Buongiorno,";
   const body = `${saluto}<br><br>
-siamo lo staff di <strong>Visit Gubbio</strong>, l'app gratuita che accompagna turisti e cittadini alla scoperta di Gubbio: storia, itinerari, eventi e i posti migliori dove mangiare, bere e dormire.<br><br>
+siamo lo staff di <strong>Visit Gubbio</strong>, l'app che accompagna turisti e cittadini alla scoperta di Gubbio: storia, itinerari, eventi e i posti migliori dove mangiare, bere e dormire.<br><br>
 Con piacere ti comunichiamo che abbiamo inserito ${tuoLocale(table, tipo)} ${n} nell'app: da oggi è visibile sulla mappa a chi visita la città, con una scheda dedicata dove gli utenti possono anche lasciare una recensione.<br><br>
 Se sei il titolare, puoi anche gestire la scheda in prima persona: apri la pagina di ${n} nell'app e tocca <strong>"Gestisci questa attività"</strong>. Dopo una breve verifica potrai aggiornare descrizione, contatti e fino a 6 foto, completamente gratis.<br><br>
 Se qualche informazione non è corretta, o vuoi raccontarci una novità, rispondi pure a questa email: ti ricontatteremo volentieri per qualsiasi cosa.<br><br>
