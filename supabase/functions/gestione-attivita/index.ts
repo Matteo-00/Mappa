@@ -14,6 +14,9 @@
 //     decidi_richiesta  { id, approva: true|false, motivo? }
 //     revoca            { id }
 //     decidi_modifica   { id, approva: true|false, motivo? }
+//     benvenuto         { entity_type, entity_id, email, titolare? }
+//                       email di benvenuto (da info@) al locale appena
+//                       inserito; una sola volta per attività e indirizzo
 //   Programma automatico (header x-import-secret)
 //     pubblica_scadute
 //
@@ -30,7 +33,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const TABLES = ["ristoranti", "bar", "hotel", "luoghi"];
 // Tra i "luoghi" si possono gestire solo questi tipi.
-const LUOGHI_GESTIBILI = ["agriturismo", "negozio", "sport"];
+const LUOGHI_GESTIBILI = ["agriturismo", "negozio", "sport", "streetfood", "bnb"];
 // Campi che il titolare può cambiare (posizione, categoria, voto della
 // redazione e collegamenti restano agli admin).
 const CAMPI = ["nome", "descrizione", "indirizzo", "telefono", "sito_web", "tags", "image_url", "galleria"];
@@ -39,6 +42,9 @@ const ORE_REVISIONE = 48;
 const FROM = "Visit Gubbio <noreply@visitgubbio.eu>";
 // Dove arrivano gli avvisi per gli admin (nuove richieste di gestione).
 const ADMIN_EMAIL = "info@visitgubbio.eu";
+// Mittente dell'email di benvenuto ai locali: le risposte arrivano a info@.
+const FROM_INFO = "Visit Gubbio <info@visitgubbio.eu>";
+const APP_URL = "https://visitgubbio.eu/app";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -115,20 +121,51 @@ function layout(title: string, body: string) {
 <tr><td style="padding:18px 32px;text-align:center;background:#f7f4ef;color:#8c857d;font-size:11.5px">Visit Gubbio · Scopri. Vivi. Ricorda.</td></tr></table></div>`;
 }
 
-async function sendMail(to: string[], subject: string, html: string) {
+async function sendMail(to: string[], subject: string, html: string, from = FROM): Promise<boolean> {
   const key = Deno.env.get("RESEND_API_KEY");
   const list = to.filter(Boolean);
-  if (!key || list.length === 0) return;
+  if (!key || list.length === 0) return false;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: FROM, to: list, subject, html }),
+      body: JSON.stringify({ from, to: list, subject, html }),
     });
     if (!res.ok) console.error("Resend:", res.status, await res.text());
+    return res.ok;
   } catch (e) {
     console.error("Resend:", e);
+    return false;
   }
+}
+
+// "il tuo ristorante", "la tua bottega"... per l'email di benvenuto.
+function tuoLocale(table: string, tipo: unknown) {
+  if (table === "ristoranti") return "il tuo ristorante";
+  if (table === "bar") return "il tuo bar";
+  if (table === "hotel") return "la tua struttura";
+  switch (String(tipo)) {
+    case "agriturismo": return "il tuo agriturismo";
+    case "bnb": return "il tuo B&B";
+    case "negozio": return "la tua bottega";
+    case "sport": return "il tuo impianto sportivo";
+    default: return "il tuo locale";
+  }
+}
+
+function mailBenvenuto(nome: string, titolare: string, table: string, tipo: unknown) {
+  const n = `<strong>${esc(nome)}</strong>`;
+  const saluto = titolare ? `Buongiorno ${esc(titolare)},` : "Buongiorno,";
+  const body = `${saluto}<br><br>
+siamo lo staff di <strong>Visit Gubbio</strong>, l'app gratuita che accompagna turisti e cittadini alla scoperta di Gubbio: storia, itinerari, eventi e i posti migliori dove mangiare, bere e dormire.<br><br>
+Con piacere ti comunichiamo che abbiamo inserito ${tuoLocale(table, tipo)} ${n} nell'app: da oggi è visibile sulla mappa a chi visita la città, con una scheda dedicata dove gli utenti possono anche lasciare una recensione.<br><br>
+Se sei il titolare, puoi anche gestire la scheda in prima persona: apri la pagina di ${n} nell'app e tocca <strong>"Gestisci questa attività"</strong>. Dopo una breve verifica potrai aggiornare descrizione, contatti e fino a 6 foto, completamente gratis.<br><br>
+Se qualche informazione non è corretta, o vuoi raccontarci una novità, rispondi pure a questa email: ti ricontatteremo volentieri per qualsiasi cosa.<br><br>
+<a href="${APP_URL}" style="display:inline-block;background:#b13b2e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Scarica l'app Visit Gubbio</a><br><br>
+Grazie e buon lavoro!<br>
+<strong>Lo staff di Visit Gubbio</strong><br>
+<a href="mailto:info@visitgubbio.eu" style="color:#b13b2e">info@visitgubbio.eu</a> · <a href="https://visitgubbio.eu" style="color:#b13b2e">visitgubbio.eu</a>`;
+  return { subject: `${nome} è su Visit Gubbio`, html: layout(`Benvenuti su Visit Gubbio!`, body) };
 }
 
 async function mailUtente(db: SupabaseClient, userId: string, email: string, kind: string, nome: string, motivo?: string | null, extraHtml = "") {
@@ -349,6 +386,27 @@ Deno.serve(async (req) => {
     // -------------------------------------------- admin
     if (!isAdmin) return json({ error: "Solo gli amministratori" }, 403);
     const now = new Date().toISOString();
+
+    if (azione === "benvenuto") {
+      const table = String(body.entity_type);
+      const id = String(body.entity_id);
+      const ent = await loadEntity(db, table, id);
+      const email = s(body.email, 200).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Email non valida");
+      const titolare = s(body.titolare, 120);
+      // Una sola email per attività e indirizzo.
+      const { data: gia } = await db.from("benvenuti_attivita").select("id")
+        .eq("entity_type", table).eq("entity_id", id).eq("email", email).maybeSingle();
+      if (gia) return json({ ok: true, inviata: false, motivo: "già inviata" });
+      const nome = String(ent.nome ?? "");
+      const m = mailBenvenuto(nome, titolare, table, ent.tipo);
+      const ok = await sendMail([email], m.subject, m.html, FROM_INFO);
+      if (!ok) throw new HttpError(502, "Email non inviata, riprova più tardi");
+      await db.from("benvenuti_attivita").insert({
+        entity_type: table, entity_id: id, entity_nome: nome, email, titolare: titolare || null, inviata_da: user.id,
+      });
+      return json({ ok: true, inviata: true });
+    }
 
     if (azione === "decidi_richiesta") {
       const { data: r } = await db.from("gestioni_attivita").select("*").eq("id", body.id).maybeSingle();

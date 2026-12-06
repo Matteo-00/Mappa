@@ -382,7 +382,9 @@ class RestaurantDetailPage extends StatelessWidget {
       ? RatingKind.palazzo
       : (mapKind == MapKind.negozio ||
             mapKind == MapKind.sport ||
-            mapKind == MapKind.agriturismo)
+            mapKind == MapKind.agriturismo ||
+            mapKind == MapKind.streetfood ||
+            mapKind == MapKind.bnb)
       ? RatingKind.stelle
       : RatingKind.crescia;
 

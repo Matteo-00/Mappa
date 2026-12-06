@@ -10,8 +10,8 @@ import '../../services/content_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/rating_icons.dart';
 import '../../widgets/gallery_editor.dart';
+import '../../widgets/welcome_email_fields.dart';
 import '../../services/activity_service.dart';
-import '../map_page.dart' show MapKind;
 import 'admin_widgets.dart';
 import 'storia_picker_sheet.dart';
 
@@ -38,10 +38,15 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
   String? get _galleryId => widget.editLuogo?.id;
   bool get _hasGallery => ActivityService.tableFor(widget.tipo.db) != null;
   String get _galleryTitle =>
-      widget.tipo.db == MapKind.agriturismo ? 'Listino e foto' : 'Galleria';
+      switch (widget.tipo) {
+        LuogoTipo.agriturismo || LuogoTipo.bnb => 'Listino e foto',
+        LuogoTipo.streetfood => 'Menu e foto',
+        _ => 'Galleria',
+      };
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _address = TextEditingController();
+  final _welcome = WelcomeEmailController();
   final _phone = TextEditingController();
   final _website = TextEditingController();
   final _linkTitle = TextEditingController();
@@ -81,6 +86,10 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
         return 'Ascensore';
       case LuogoTipo.bagno:
         return 'Bagno pubblico';
+      case LuogoTipo.streetfood:
+        return 'Street food';
+      case LuogoTipo.bnb:
+        return 'B&B';
     }
   }
 
@@ -121,6 +130,7 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
     _description.dispose();
     _address.dispose();
     _phone.dispose();
+    _welcome.dispose();
     _website.dispose();
     _linkTitle.dispose();
     _linkUrl.dispose();
@@ -250,10 +260,11 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
                 : null,
       );
 
+      String? savedId = _galleryId;
       if (_isEditing) {
         await ContentService.updateLuogo(luogo);
       } else {
-        await ContentService.addLuogo(luogo);
+        savedId = await ContentService.addLuogo(luogo);
       }
 
       // Foto (listino / galleria): si salvano solo se cambiate.
@@ -262,14 +273,24 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
         await _gallery.saveIfChanged(_galleryTable, id);
       }
 
+      final welcome = _hasGallery &&
+              savedId != null &&
+              ContentService.isRemoteId(savedId)
+          ? await _welcome.sendIfNeeded(_galleryTable, savedId)
+          : null;
+
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context, true);
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(_doneMessage),
           backgroundColor: const Color(0xFF4CAF50),
         ),
       );
+      if (welcome != null) {
+        messenger.showSnackBar(SnackBar(content: Text(welcome)));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -348,6 +369,10 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
                 decoration: adminInputDecoration('Sito web',
                     icon: Icons.language_outlined),
               ),
+              if (_hasGallery) ...[
+                const SizedBox(height: 14),
+                WelcomeEmailFields(controller: _welcome),
+              ],
             ],
             if (_tipo == LuogoTipo.parcheggio) ...[
               const SizedBox(height: 14),

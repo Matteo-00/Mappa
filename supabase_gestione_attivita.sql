@@ -150,3 +150,32 @@ SELECT cron.schedule(
   );
   $cron$
 );
+
+
+-- ============================================================
+-- 5. EMAIL DI BENVENUTO AI LOCALI (dicembre 2026)
+-- Quando un admin inserisce un'attività con l'email del locale, la
+-- funzione "gestione-attivita" manda un'email di benvenuto da
+-- info@visitgubbio.eu. Qui resta traccia degli invii (una sola email
+-- per attività e indirizzo). Le email non sono pubbliche: le leggono
+-- solo gli admin.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.benvenuti_attivita (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  entity_type TEXT NOT NULL CHECK (entity_type IN ('ristoranti', 'bar', 'hotel', 'luoghi')),
+  entity_id   UUID NOT NULL,
+  entity_nome TEXT,
+  email       TEXT NOT NULL,
+  titolare    TEXT,
+  inviata_da  UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (entity_type, entity_id, email)
+);
+
+ALTER TABLE public.benvenuti_attivita ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "benvenuti_read" ON public.benvenuti_attivita;
+CREATE POLICY "benvenuti_read" ON public.benvenuti_attivita
+  FOR SELECT TO authenticated
+  USING (public.is_admin());
+GRANT SELECT ON public.benvenuti_attivita TO authenticated;
