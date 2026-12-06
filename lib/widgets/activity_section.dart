@@ -453,22 +453,28 @@ class ClaimBanner extends StatelessWidget {
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            height: 46,
             child: ElevatedButton.icon(
               key: const Key('claimButton'),
               onPressed: onTap,
               icon: const Icon(Icons.verified_outlined, size: 19),
-              label: Text(
-                button,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+              label: Flexible(
+                child: Text(
+                  button,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                  ),
                 ),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: AppColors.rossoGubbio,
                 elevation: 0,
+                minimumSize: const Size.fromHeight(48),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
