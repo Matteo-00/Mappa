@@ -11,6 +11,7 @@ import '../../services/content_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/rating_icons.dart';
 import '../../widgets/gallery_editor.dart';
+import '../../widgets/welcome_email_fields.dart';
 import 'admin_widgets.dart';
 
 /// Form per aggiungere o modificare un ristorante, un bar o un hotel
@@ -55,6 +56,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _address = TextEditingController();
+  final _welcome = WelcomeEmailController();
   final _phone = TextEditingController();
   final _website = TextEditingController();
   final _tags = TextEditingController();
@@ -129,6 +131,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
     _description.dispose();
     _address.dispose();
     _phone.dispose();
+    _welcome.dispose();
     _website.dispose();
     _tags.dispose();
     _lat.dispose();
@@ -178,6 +181,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
         double.tryParse(_lng.text.replaceAll(',', '.')) ?? 12.5773,
       );
 
+      String? savedId = _galleryId;
       if (widget.isHotel) {
         final hotel = HotelModel(
           id: widget.editHotel?.id ?? '',
@@ -194,7 +198,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
         if (_isEditing) {
           await ContentService.updateHotel(hotel);
         } else {
-          await ContentService.addHotel(hotel);
+          savedId = await ContentService.addHotel(hotel);
         }
       } else if (widget.isBar) {
         final bar = BarModel(
@@ -212,7 +216,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
         if (_isEditing) {
           await ContentService.updateBar(bar);
         } else {
-          await ContentService.addBar(bar);
+          savedId = await ContentService.addBar(bar);
         }
       } else {
         final restaurant = RestaurantModel(
@@ -230,7 +234,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
         if (_isEditing) {
           await ContentService.updateRestaurant(restaurant);
         } else {
-          await ContentService.addRestaurant(restaurant);
+          savedId = await ContentService.addRestaurant(restaurant);
         }
       }
 
@@ -240,9 +244,14 @@ class _AddPlacePageState extends State<AddPlacePage> {
         await _gallery.saveIfChanged(_galleryTable, id);
       }
 
+      final welcome = savedId != null && ContentService.isRemoteId(savedId)
+          ? await _welcome.sendIfNeeded(_galleryTable, savedId)
+          : null;
+
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context, true);
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(_isEditing
               ? (widget.isHotel
@@ -254,6 +263,9 @@ class _AddPlacePageState extends State<AddPlacePage> {
           backgroundColor: const Color(0xFF4CAF50),
         ),
       );
+      if (welcome != null) {
+        messenger.showSnackBar(SnackBar(content: Text(welcome)));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -329,6 +341,8 @@ class _AddPlacePageState extends State<AddPlacePage> {
               decoration: adminInputDecoration('Sito web',
                   icon: Icons.language_outlined),
             ),
+            const SizedBox(height: 14),
+            WelcomeEmailFields(controller: _welcome),
             const SizedBox(height: 14),
             // Valutazione in "cresce" su 5, con i decimali (es. 4.5 = quattro
             // cresce e mezza).

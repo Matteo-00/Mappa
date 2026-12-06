@@ -68,7 +68,8 @@ class ContentService {
     }
   }
 
-  static Future<void> addRestaurant(RestaurantModel r) async {
+  /// Restituisce l'id della scheda creata.
+  static Future<String> addRestaurant(RestaurantModel r) async {
     final inserted = await _db
         .from('ristoranti')
         .insert(r.toJson())
@@ -78,6 +79,7 @@ class ContentService {
       entityType: 'ristoranti',
       entityId: inserted['id'].toString(),
     );
+    return inserted['id'].toString();
   }
 
   static Future<void> updateRestaurant(RestaurantModel r) async {
@@ -107,13 +109,15 @@ class ContentService {
     }
   }
 
-  static Future<void> addBar(BarModel b) async {
+  /// Restituisce l'id della scheda creata.
+  static Future<String> addBar(BarModel b) async {
     final inserted =
         await _db.from('bar').insert(b.toJson()).select().single();
     await _translateSafely(
       entityType: 'bar',
       entityId: inserted['id'].toString(),
     );
+    return inserted['id'].toString();
   }
 
   static Future<void> updateBar(BarModel b) async {
@@ -144,13 +148,15 @@ class ContentService {
     }
   }
 
-  static Future<void> addHotel(HotelModel h) async {
+  /// Restituisce l'id della scheda creata.
+  static Future<String> addHotel(HotelModel h) async {
     final inserted =
         await _db.from('hotel').insert(h.toJson()).select().single();
     await _translateSafely(
       entityType: 'hotel',
       entityId: inserted['id'].toString(),
     );
+    return inserted['id'].toString();
   }
 
   static Future<void> updateHotel(HotelModel h) async {
@@ -190,13 +196,15 @@ class ContentService {
     }
   }
 
-  static Future<void> addLuogo(LuogoModel l) async {
+  /// Restituisce l'id della scheda creata.
+  static Future<String> addLuogo(LuogoModel l) async {
     final inserted =
         await _db.from('luoghi').insert(l.toJson()).select().single();
     await _translateSafely(
       entityType: 'luoghi',
       entityId: inserted['id'].toString(),
     );
+    return inserted['id'].toString();
   }
 
   static Future<void> updateLuogo(LuogoModel l) async {

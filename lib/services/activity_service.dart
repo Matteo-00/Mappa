@@ -159,6 +159,8 @@ class ActivityService {
     MapKind.agriturismo,
     MapKind.negozio,
     MapKind.sport,
+    MapKind.streetfood,
+    MapKind.bnb,
   };
 
   /// Tabella dell'attività, oppure null se per quel tipo non ci sono
@@ -182,8 +184,11 @@ class ActivityService {
       case MapKind.restaurant:
       case MapKind.bar:
         return 'galMenu';
+      case MapKind.streetfood:
+        return 'galMenu';
       case MapKind.hotel:
       case MapKind.agriturismo:
+      case MapKind.bnb:
         return 'galListino';
       default:
         return 'galGeneric';
@@ -301,6 +306,24 @@ class ActivityService {
       if (d is Map && d['error'] != null) throw Exception(d['error']);
       rethrow;
     }
+  }
+
+  /// Email di benvenuto (da info@visitgubbio.eu) al locale appena
+  /// inserito da un admin. Restituisce false se era già stata mandata.
+  static Future<bool> sendWelcome({
+    required String table,
+    required String id,
+    required String email,
+    String? owner,
+  }) async {
+    final res = await _call({
+      'azione': 'benvenuto',
+      'entity_type': table,
+      'entity_id': id,
+      'email': email.trim(),
+      if (owner != null && owner.trim().isNotEmpty) 'titolare': owner.trim(),
+    });
+    return res['inviata'] == true;
   }
 
   static Future<void> requestClaim({

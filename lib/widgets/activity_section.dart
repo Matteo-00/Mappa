@@ -267,28 +267,16 @@ class _ActivityOwnerTileState extends State<ActivityOwnerTile> {
             text: l.t('claimPending'),
           ));
         } else {
-          children.add(
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('claimButton'),
-                onPressed: _openClaim,
-                icon: const Icon(Icons.storefront_outlined, size: 19),
-                label: Text(l.t('claimCta')),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.bluNotte,
-                  padding: EdgeInsets.zero,
-                  textStyle: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          );
+          children.add(ClaimBanner(
+            title: l.t('claimBannerTitle'),
+            text: l.t('claimBannerText'),
+            button: l.t('claimBannerButton'),
+            onTap: _openClaim,
+          ));
         }
 
         if (isAdmin && st.row != null) {
+          children.add(const SizedBox(height: 8));
           children.add(Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -365,6 +353,109 @@ class _ActivityOwnerTileState extends State<ActivityOwnerTile> {
             const SizedBox(height: 12),
             action,
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Banner "È il tuo locale?" in fondo alla scheda: invita il titolare a
+/// chiedere la gestione.
+class ClaimBanner extends StatelessWidget {
+  final String title;
+  final String text;
+  final String button;
+  final VoidCallback onTap;
+
+  const ClaimBanner({
+    required this.title,
+    required this.text,
+    required this.button,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF162B3D), Color(0xFF2F4A63)],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF162B3D).withValues(alpha: 0.18),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.storefront_rounded,
+                    color: Colors.white, size: 23),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            text,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.85),
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: ElevatedButton.icon(
+              key: const Key('claimButton'),
+              onPressed: onTap,
+              icon: const Icon(Icons.verified_outlined, size: 19),
+              label: Text(
+                button,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: AppColors.rossoGubbio,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

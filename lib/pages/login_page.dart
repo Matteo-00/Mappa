@@ -519,7 +519,80 @@ final double contentHeight = size.height - padding.top - padding.bottom;
                                       ),
                                     ),
 
-                                    const SizedBox(height: 32),
+                                    const SizedBox(height: 24),
+
+                                    // Accesso senza account (ospite)
+                                    Container(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 400),
+                                      width: double.infinity,
+                                      height: 52,
+                                      child: ElevatedButton.icon(
+                                        key: const Key('loginGuest'),
+                                        onPressed: _isLoading
+                                            ? null
+                                            : _continueAsGuest,
+                                        icon: const Icon(
+                                          Icons.explore_outlined,
+                                          size: 21,
+                                        ),
+                                        label: Text(
+                                          l10n.t('guestContinue'),
+                                          style: const TextStyle(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFF3E5A72),
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 400),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFEAF0F5),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Icon(
+                                            Icons.info_outline_rounded,
+                                            size: 18,
+                                            color: Color(0xFF3E5A72),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              l10n.t('guestLoginNote'),
+                                              style: const TextStyle(
+                                                color: Color(0xFF3E5A72),
+                                                fontSize: 13,
+                                                height: 1.4,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 26),
 
                                     // Link registrazione
                                     Row(
@@ -554,49 +627,6 @@ final double contentHeight = size.height - padding.top - padding.bottom;
                                       ],
                                     ),
 
-                                    const SizedBox(height: 14),
-
-                                    // Accesso senza account (ospite)
-                                    TextButton(
-                                      key: const Key('loginGuest'),
-                                      onPressed: _isLoading
-                                          ? null
-                                          : _continueAsGuest,
-                                      style: TextButton.styleFrom(
-                                        foregroundColor:
-                                            const Color(0xFF162B3D),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            l10n.t('guestContinue'),
-                                            style: const TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          const Icon(
-                                            Icons.arrow_forward_rounded,
-                                            size: 17,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      constraints:
-                                          const BoxConstraints(maxWidth: 400),
-                                      child: Text(
-                                      l10n.t('guestLoginNote'),
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: Colors.grey[600],
-                                        fontSize: 12.5,
-                                        height: 1.4,
-                                      ),
-                                    ),
-                                    ),
 
                                     const SizedBox(height: 8),
                                     LegalLinksRow(l10n: l10n),

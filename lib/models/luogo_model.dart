@@ -13,6 +13,8 @@ enum LuogoTipo {
   agriturismo,
   ascensore,
   bagno,
+  streetfood,
+  bnb,
 }
 
 extension LuogoTipoInfo on LuogoTipo {
@@ -45,6 +47,10 @@ extension LuogoTipoInfo on LuogoTipo {
         return Icons.elevator_outlined;
       case LuogoTipo.bagno:
         return Icons.wc_rounded;
+      case LuogoTipo.streetfood:
+        return Icons.lunch_dining_outlined;
+      case LuogoTipo.bnb:
+        return Icons.bed_outlined;
     }
   }
 
@@ -67,6 +73,10 @@ extension LuogoTipoInfo on LuogoTipo {
         return const Color(0xFF6D4C41);
       case LuogoTipo.bagno:
         return const Color(0xFF7B1FA2);
+      case LuogoTipo.streetfood:
+        return const Color(0xFFEF6C00);
+      case LuogoTipo.bnb:
+        return const Color(0xFF00695C);
     }
   }
 
@@ -89,14 +99,21 @@ extension LuogoTipoInfo on LuogoTipo {
         return BitmapDescriptor.hueOrange;
       case LuogoTipo.bagno:
         return BitmapDescriptor.hueViolet;
+      case LuogoTipo.streetfood:
+        return BitmapDescriptor.hueOrange;
+      case LuogoTipo.bnb:
+        return 170; // verde acqua
     }
   }
 
-  /// Negozi, impianti sportivi e agriturismi hanno la valutazione in stelle.
+  /// Negozi, impianti sportivi, agriturismi, street food e B&B hanno la
+  /// valutazione.
   bool get hasRating =>
       this == LuogoTipo.negozio ||
       this == LuogoTipo.sport ||
-      this == LuogoTipo.agriturismo;
+      this == LuogoTipo.agriturismo ||
+      this == LuogoTipo.streetfood ||
+      this == LuogoTipo.bnb;
 
   /// Chiese e musei si collegano ai contenuti di "Storia di Gubbio".
   bool get hasStoria =>

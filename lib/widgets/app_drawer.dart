@@ -141,6 +141,11 @@ class AppDrawer extends StatelessWidget {
                           () => const RestaurantsPage()),
                       _SubItem(Icons.local_cafe_outlined, l10n.barsNav,
                           () => const BarsPage()),
+                      _SubItem(
+                        LuogoTipo.streetfood.icon,
+                        l10n.t(LuogoTipo.streetfood.navKey),
+                        () => const LuoghiPage(tipo: LuogoTipo.streetfood),
+                      ),
                     ],
                   ),
                   // Dove dormire.
@@ -155,6 +160,11 @@ class AppDrawer extends StatelessWidget {
                         LuogoTipo.agriturismo.icon,
                         l10n.t(LuogoTipo.agriturismo.navKey),
                         () => const LuoghiPage(tipo: LuogoTipo.agriturismo),
+                      ),
+                      _SubItem(
+                        LuogoTipo.bnb.icon,
+                        l10n.t(LuogoTipo.bnb.navKey),
+                        () => const LuoghiPage(tipo: LuogoTipo.bnb),
                       ),
                     ],
                   ),

@@ -50,6 +50,8 @@ class MapKind {
   static const agriturismo = 'agriturismo';
   static const ascensore = 'ascensore';
   static const bagno = 'bagno';
+  static const streetfood = 'streetfood';
+  static const bnb = 'bnb';
 
   /// Tappa di un itinerario (compare solo quando si apre un itinerario).
   static const stop = 'stop';
@@ -75,6 +77,8 @@ class MapKind {
       case agriturismo:
       case ascensore:
       case bagno:
+      case streetfood:
+      case bnb:
         return kind;
       default:
         return 'itin';
@@ -514,6 +518,8 @@ class _MapPageState extends State<MapPage> {
       case MapKind.agriturismo:
       case MapKind.ascensore:
       case MapKind.bagno:
+      case MapKind.streetfood:
+      case MapKind.bnb:
         return _showLuoghi[LuogoTipoInfo.parse(kind)] ?? true;
       default:
         return _showItinerari;
@@ -542,6 +548,8 @@ class _MapPageState extends State<MapPage> {
       case MapKind.agriturismo:
       case MapKind.ascensore:
       case MapKind.bagno:
+      case MapKind.streetfood:
+      case MapKind.bnb:
         final tipo = LuogoTipoInfo.parse(kind);
         if (tipo != null) _showLuoghi[tipo] = value;
         break;
@@ -1130,8 +1138,10 @@ class _MapPageState extends State<MapPage> {
   static const List<String> _allKinds = [
     MapKind.restaurant,
     MapKind.bar,
+    MapKind.streetfood,
     MapKind.hotel,
     MapKind.agriturismo,
+    MapKind.bnb,
     MapKind.chiesa,
     MapKind.museo,
     MapKind.itinerary,
@@ -1211,9 +1221,9 @@ class _MapPageState extends State<MapPage> {
   void _openFilters() {
     final groups = <(String, IconData, List<String>)>[
       (_l.t('mapGroupEat'), Icons.restaurant_menu,
-          [MapKind.restaurant, MapKind.bar]),
+          [MapKind.restaurant, MapKind.bar, MapKind.streetfood]),
       (_l.t('mapGroupSleep'), Icons.hotel_outlined,
-          [MapKind.hotel, MapKind.agriturismo]),
+          [MapKind.hotel, MapKind.agriturismo, MapKind.bnb]),
       (_l.t('mapGroupVisit'), Icons.account_balance_outlined,
           [MapKind.chiesa, MapKind.museo, MapKind.itinerary]),
       (_l.t('mapGroupExplore'), Icons.explore_outlined,
