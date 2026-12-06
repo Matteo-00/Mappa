@@ -29,9 +29,9 @@ ALTER TABLE public.bar        ADD COLUMN IF NOT EXISTS galleria JSONB NOT NULL D
 ALTER TABLE public.hotel      ADD COLUMN IF NOT EXISTS galleria JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.luoghi     ADD COLUMN IF NOT EXISTS galleria JSONB NOT NULL DEFAULT '[]'::jsonb;
 
--- I titolari approvati caricano le foto solo nella loro cartella
+-- Solo i titolari APPROVATI caricano foto, e solo nella loro cartella
 -- "gestori/<id utente>/..." del bucket "immagini" (gli admin possono già
--- caricare ovunque).
+-- caricare ovunque). Un utente normale non può caricare niente.
 DROP POLICY IF EXISTS "immagini_gestori_insert" ON storage.objects;
 CREATE POLICY "immagini_gestori_insert"
   ON storage.objects FOR INSERT TO authenticated
@@ -39,6 +39,10 @@ CREATE POLICY "immagini_gestori_insert"
     bucket_id = 'immagini'
     AND (storage.foldername(name))[1] = 'gestori'
     AND (storage.foldername(name))[2] = auth.uid()::text
+    AND EXISTS (
+      SELECT 1 FROM public.gestioni_attivita g
+      WHERE g.user_id = auth.uid() AND g.stato = 'approvata'
+    )
   );
 
 
