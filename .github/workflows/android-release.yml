@@ -1,0 +1,70 @@
+# Build Android firmata (.aab) per il Play Store, lanciata a mano:
+# GitHub → Actions → "Build Android (Play Store)" → Run workflow.
+# Il file .aab si scarica dagli "Artifacts" in fondo alla pagina della build.
+#
+# Secrets richiesti (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64  il file .jks della chiave di caricamento, in base64
+#   ANDROID_STORE_PASSWORD   storePassword di key.properties
+#   ANDROID_KEY_PASSWORD     keyPassword di key.properties
+#   ANDROID_KEY_ALIAS        keyAlias di key.properties
+name: Build Android (Play Store)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Chiave di firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Mancano uno o più secrets ANDROID_* (vedi in cima a questo file)"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          {
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storeFile=upload-keystore.jks"
+          } > android/key.properties
+
+      - name: Build .aab
+        run: |
+          # Numero di build = minuti dal 1/1/2025: sempre crescente.
+          BUILD=$(( ($(date +%s) - 1735689600) / 60 ))
+          echo "Build number: $BUILD"
+          flutter pub get
+          flutter build appbundle --release --build-number="$BUILD"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visitgubbio-android-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 14
+
+      - name: Pulizia chiave
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/key.properties
