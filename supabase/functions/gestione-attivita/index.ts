@@ -415,7 +415,9 @@ async function appleReport(token: string, freq: string, data: string): Promise<n
   const res = await fetch("https://api.appstoreconnect.apple.com/v1/salesReports?" + q, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/a-gzip" },
   });
-  if (res.status === 404) { await res.body?.cancel(); return null; }
+  // 404 = nessun dato per quel periodo; 410 = periodo troppo vecchio (Apple
+  // tiene i report giornalieri solo per un anno)
+  if (res.status === 404 || res.status === 410) { await res.body?.cancel(); return null; }
   if (!res.ok) throw new Error(`App Store ${res.status}: ${(await res.text()).slice(0, 160)}`);
   const testo = await new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))).text();
   const righe = testo.split(/\r?\n/).filter(Boolean);
@@ -456,7 +458,10 @@ async function statApple(db: SupabaseClient, oggi: string) {
   const mese = async (ym: string) => {
     const fineMese = spostaGiorni(spostaGiorni(ym + "-01", 32).slice(0, 7) + "-01", -1);
     const n = await leggi("MONTHLY", ym, giorniFa(fineMese, oggi) > 10);
-    return n ?? await somma(giorniMese(ym, fineMese));   // report del mese non ancora pronto
+    if (n !== null) return n;
+    // report del mese non ancora pronto: sommiamo i giorni (solo se recenti,
+    // i giornalieri più vecchi di un anno non esistono più)
+    return giorniFa(fineMese, oggi) > 40 ? 0 : await somma(giorniMese(ym, fineMese));
   };
   const annoCorr = Number(oggi.slice(0, 4));
   const meseCorr = oggi.slice(0, 7);
