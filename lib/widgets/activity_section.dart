@@ -453,30 +453,41 @@ class ClaimBanner extends StatelessWidget {
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            child: ElevatedButton.icon(
-              key: const Key('claimButton'),
-              onPressed: onTap,
-              icon: const Icon(Icons.verified_outlined, size: 19),
-              label: Flexible(
-                child: Text(
-                  button,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
+            // Pulsante costruito a mano: cresce in altezza con il testo
+            // (caratteri grandi su iPhone) invece di tagliarlo.
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                key: const Key('claimButton'),
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.verified_outlined,
+                            size: 19, color: AppColors.rossoGubbio),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            button,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                              color: AppColors.rossoGubbio,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.rossoGubbio,
-                elevation: 0,
-                minimumSize: const Size.fromHeight(48),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
             ),
