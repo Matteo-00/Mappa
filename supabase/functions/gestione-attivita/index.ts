@@ -387,8 +387,17 @@ async function statUtenti(db: SupabaseClient, oggi: string) {
 // aggiornamenti e nuovi download dello stesso utente.
 const APPLE_DOWNLOAD = new Set(["1", "1F", "1T", "F1"]);
 
+// Ricostruisce la chiave in formato PEM pulito: nei Secrets gli a capo
+// possono diventare spazi o "\n" scritti a mano.
+function pemPkcs8(raw: string) {
+  const corpo = raw.replace(/\\n/g, "\n").replace(/-----(BEGIN|END)[^-]*-----/g, "")
+    .replace(/[^A-Za-z0-9+/=]/g, "");
+  if (!corpo) throw new Error("chiave vuota");
+  return "-----BEGIN PRIVATE KEY-----\n" + (corpo.match(/.{1,64}/g) ?? []).join("\n") + "\n-----END PRIVATE KEY-----";
+}
+
 async function appleToken() {
-  const pem = String(Deno.env.get("APPLE_PRIVATE_KEY")).replace(/\\n/g, "\n");
+  const pem = pemPkcs8(String(Deno.env.get("APPLE_PRIVATE_KEY")));
   const key = await importPKCS8(pem, "ES256");
   return await new SignJWT({ aud: "appstoreconnect-v1" })
     .setProtectedHeader({ alg: "ES256", kid: String(Deno.env.get("APPLE_KEY_ID")), typ: "JWT" })
@@ -466,8 +475,13 @@ async function statApple(db: SupabaseClient, oggi: string) {
 
 // ---------------------------------------------------- Google Play
 async function googleToken() {
-  const sa = JSON.parse(String(Deno.env.get("GOOGLE_SERVICE_ACCOUNT")));
-  const key = await importPKCS8(sa.private_key, "RS256");
+  let sa: { private_key: string; client_email: string };
+  try {
+    sa = JSON.parse(String(Deno.env.get("GOOGLE_SERVICE_ACCOUNT")));
+  } catch (_) {
+    throw new Error("GOOGLE_SERVICE_ACCOUNT non è il contenuto del file JSON");
+  }
+  const key = await importPKCS8(pemPkcs8(String(sa.private_key)), "RS256");
   const jwt = await new SignJWT({ scope: "https://www.googleapis.com/auth/devstorage.read_only" })
     .setProtectedHeader({ alg: "RS256", typ: "JWT" })
     .setIssuer(sa.client_email).setAudience("https://oauth2.googleapis.com/token")
@@ -482,11 +496,18 @@ async function googleToken() {
   return String(j.access_token);
 }
 
+class AccessoNegato extends Error {
+  constructor() {
+    super("Google non ha ancora dato l'accesso ai report: dopo l'invito in Play Console possono servire fino a 48 ore");
+  }
+}
+
 // Righe giornaliere di un report mensile "installs ... overview"
 async function playMese(token: string, bucket: string, nome: string, colonne = ["Daily User Installs", "Daily Device Installs", "Install events"]): Promise<Giorno[]> {
   const url = `https://storage.googleapis.com/storage/v1/b/${bucket}/o/${encodeURIComponent(nome)}?alt=media`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 404) { await res.body?.cancel(); return []; }
+  if (res.status === 403) { await res.body?.cancel(); throw new AccessoNegato(); }
   if (!res.ok) throw new Error(`Google Play ${res.status}: ${(await res.text()).slice(0, 160)}`);
   const b = new Uint8Array(await res.arrayBuffer());
   const testo = new TextDecoder(b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : "utf-8").decode(b);
@@ -504,32 +525,39 @@ async function playMese(token: string, bucket: string, nome: string, colonne = [
 async function statAndroid(db: SupabaseClient, oggi: string) {
   const bucket = String(Deno.env.get("GOOGLE_PLAY_BUCKET")).replace(/^gs:\/\//, "").replace(/\/.*$/, "");
   const token = await googleToken();
-  const prefisso = `stats/installs/installs_${PLAY_PACKAGE}_`;
-  const lista = await fetch(
-    `https://storage.googleapis.com/storage/v1/b/${bucket}/o?prefix=${encodeURIComponent(prefisso)}`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  const lj = await lista.json();
-  if (!lista.ok) throw new Error("Google Play: " + (lj.error?.message || lista.status));
-  const file = ((lj.items ?? []) as Array<{ name: string }>).map((o) => o.name)
-    .filter((n) => n.endsWith("_overview.csv")).sort();
+  // I report sono uno per mese: li leggiamo dal primo mese possibile a oggi
+  const file: string[] = [];
+  for (let d = `${ANNO_INIZIO}-01-01`; d.slice(0, 7) <= oggi.slice(0, 7); d = spostaGiorni(d.slice(0, 7) + "-01", 32)) {
+    file.push(`stats/installs/installs_${PLAY_PACKAGE}_${d.slice(0, 7).replace("-", "")}_overview.csv`);
+  }
   const meseCorr = oggi.slice(0, 7).replace("-", "");
   let totale = 0;
   const recenti: Giorno[] = [];
+  let letti = 0, negati = 0;
   for (const nome of file) {
     const ym = (nome.match(/_(\d{6})_overview/) ?? [])[1] ?? "";
     const passato = ym < meseCorr && giorniFa(`${ym.slice(0, 4)}-${ym.slice(4)}-28`, oggi) > 10;
     const vecchio = giorniFa(`${ym.slice(0, 4)}-${ym.slice(4)}-01`, oggi) > 62;
     if (passato && vecchio) {
       const c = await cacheLeggi(db, "android", ym);
-      if (c !== undefined) { totale += Number(c); continue; }
+      if (c !== undefined) { totale += Number(c); letti++; continue; }
     }
-    const righe = await playMese(token, bucket, nome);
+    let righe: Giorno[];
+    try {
+      righe = await playMese(token, bucket, nome);
+    } catch (e) {
+      // senza il permesso di elencare i file, Google risponde 403 anche per
+      // i mesi in cui il report non esiste (per esempio prima del lancio)
+      if (e instanceof AccessoNegato) { negati++; continue; }
+      throw e;
+    }
+    letti++;
     const n = righe.reduce((a, r) => a + r.n, 0);
     totale += n;
     if (passato) await cacheScrivi(db, "android", ym, n);
     if (!vecchio) recenti.push(...righe);
   }
+  if (!letti && negati) throw new AccessoNegato();
   const perGiorno = new Map(recenti.map((r) => [r.data, r.n]));
   const fine = spostaGiorni(oggi, -1);
   const giorni = ultimiGiorni(fine, GIORNI_GRAFICO).map((d) => ({ data: d, n: perGiorno.get(d) ?? 0 }));
@@ -560,7 +588,11 @@ async function sezione<T extends object>(attiva: boolean, fn: () => Promise<T>) 
     return { collegato: true, ...(await fn()) };
   } catch (e) {
     console.error("statistiche:", e);
-    return { collegato: true, errore: String((e as Error)?.message ?? e).slice(0, 200) };
+    let msg = String((e as Error)?.message ?? e);
+    if (/pkcs|PKCS|chiave vuota/.test(msg)) msg = "la chiave segreta non è valida: incolla di nuovo tutto il contenuto del file";
+    else if (/^App Store 401/.test(msg)) msg = "Apple rifiuta la chiave: controlla APPLE_KEY_ID e APPLE_ISSUER_ID";
+    else if (/^App Store 403/.test(msg)) msg = "la chiave Apple non ha l'accesso Finanza/Vendite";
+    return { collegato: true, errore: msg.slice(0, 220) };
   }
 }
 
