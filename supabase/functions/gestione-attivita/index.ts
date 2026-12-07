@@ -160,21 +160,35 @@ function tuoLocale(table: string, tipo: unknown) {
   }
 }
 
-function mailInvito(nome: string, promemoria: boolean) {
-  const n = `<strong>${esc(nome)}</strong>`;
+// Un invito per indirizzo email: se lo stesso titolare ha più strutture
+// le elenchiamo tutte nella stessa email.
+function elencoNomi(nomi: string[]) {
+  return nomi.length === 1 ? nomi[0] : nomi.slice(0, -1).join(", ") + " e " + nomi[nomi.length - 1];
+}
+
+function mailInvito(nomi: string[], promemoria: boolean) {
+  const piu = nomi.length > 1;
+  const n = `<strong>${esc(nomi[0])}</strong>`;
+  const inserire = piu
+    ? `Ci farebbe molto piacere inserire nell'app le vostre strutture:<br>${
+      nomi.map((x) => `&nbsp;&nbsp;• <strong>${esc(x)}</strong><br>`).join("")
+    }Chi visita la città potrà trovarvi sulla mappa, leggere le vostre schede con foto e contatti e lasciare una recensione.`
+    : `Ci farebbe molto piacere inserire anche ${n} nell'app: chi visita la città potrà trovarvi sulla mappa, leggere la vostra scheda con foto e contatti e lasciare una recensione.`;
   const intro = promemoria
     ? "vi riscriviamo nel caso il nostro messaggio precedente vi fosse sfuggito.<br><br>"
     : "";
   const body = `Buongiorno,<br><br>
 ${intro}siamo lo staff di <strong>Visit Gubbio</strong>: siamo di Gubbio e abbiamo creato un'app per far scoprire la nostra città a chi la visita. Dentro il turista trova tutto quello che gli serve: itinerari a piedi, parcheggi, eventi, storia e monumenti, e i posti migliori dove mangiare, bere e dormire.<br><br>
-Ci farebbe molto piacere inserire anche ${n} nell'app: chi visita la città potrà trovarvi sulla mappa, leggere la vostra scheda con foto e contatti e lasciare una recensione.<br><br>
+${inserire}<br><br>
 Per aderire basta <strong>rispondere a questa email</strong> dicendoci che vi interessa e indicandoci un giorno e un orario in cui possiamo passare a trovarvi in struttura (se preferite, possiamo sentirci anche in videochiamata). Ci piace conoscerci di persona: vi racconteremo come funziona l'app e decideremo insieme foto, descrizione e contatti da mostrare. Al resto pensiamo noi!<br><br>
 <a href="https://visitgubbio.eu" style="display:inline-block;background:#b13b2e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Scopri Visit Gubbio</a><br><br>
 A presto, magari proprio da voi!<br>
 <strong>Lo staff di Visit Gubbio</strong><br>
 <a href="mailto:info@visitgubbio.eu" style="color:#b13b2e">info@visitgubbio.eu</a> · <a href="https://visitgubbio.eu" style="color:#b13b2e">visitgubbio.eu</a>
-<br><br><span style="font-size:11.5px;color:#8c857d;line-height:1.5">Vi scriviamo perché il vostro indirizzo è pubblicato tra i contatti della vostra struttura negli elenchi della Regione Umbria. Se non desiderate ricevere altre comunicazioni da Visit Gubbio rispondete a questa email con "NO": non vi scriveremo più. <a href="https://visitgubbio.eu/privacy-policy.html#contatti-attivita" style="color:#8c857d">Informativa privacy</a></span>`;
-  const subject = (promemoria ? "Promemoria: " : "") + `${nome}, vi aspettiamo su Visit Gubbio`;
+<br><br><span style="font-size:11.5px;color:#8c857d;line-height:1.5">Vi scriviamo perché il vostro indirizzo è pubblicato tra i contatti ${piu ? "delle vostre strutture" : "della vostra struttura"} negli elenchi della Regione Umbria. Se non desiderate ricevere altre comunicazioni da Visit Gubbio rispondete a questa email con "NO": non vi scriveremo più. <a href="https://visitgubbio.eu/privacy-policy.html#contatti-attivita" style="color:#8c857d">Informativa privacy</a></span>`;
+  const subject = (promemoria ? "Promemoria: " : "") + (nomi.length > 3
+    ? `${nomi.slice(0, 2).join(", ")} e altre ${nomi.length - 2} strutture`
+    : elencoNomi(nomi)) + ", vi aspettiamo su Visit Gubbio";
   return { subject, html: layout("Vi aspettiamo su Visit Gubbio!", body) };
 }
 
@@ -414,8 +428,9 @@ Deno.serve(async (req) => {
     const now = new Date().toISOString();
 
     if (azione === "anteprima_invito") {
-      const nome = String(body.nome ?? "").trim().slice(0, 120) || "La vostra struttura";
-      const m = mailInvito(nome, body.promemoria === true);
+      const lista = (Array.isArray(body.nomi) ? body.nomi : [body.nome])
+        .map((x: unknown) => String(x ?? "").trim().slice(0, 120)).filter(Boolean).slice(0, 20);
+      const m = mailInvito(lista.length ? lista : ["La vostra struttura"], body.promemoria === true);
       return json({ from: FROM_INFO, subject: m.subject, html: m.html });
     }
 
@@ -430,20 +445,41 @@ Deno.serve(async (req) => {
       const scarto = roma.getTime() - adesso.getTime(); // fuso di Roma rispetto al server
       roma.setHours(0, 0, 0, 0);
       const inizio = new Date(roma.getTime() - scarto).toISOString(); // mezzanotte italiana
-      const { count } = await db.from("inviti_strutture").select("id", { count: "exact", head: true })
+      // Gli inviti si contano per email (un titolare con più strutture riceve una sola email)
+      const { data: oggiRighe } = await db.from("inviti_strutture").select("email")
         .gte("ultima_inviata_at", inizio);
-      const restano = Math.max(0, LIMITE_INVITI_GIORNO - (count ?? 0));
-      if (restano === 0) return json({ inviate: 0, limite_raggiunto: true, oggi: count ?? 0, limite: LIMITE_INVITI_GIORNO });
-      const { data: righe, error } = await db.from("inviti_strutture").select("*").in("id", ids);
+      const giaOggi = new Set((oggiRighe ?? []).map((r) => String(r.email).toLowerCase())).size;
+      const restano = Math.max(0, LIMITE_INVITI_GIORNO - giaOggi);
+      if (restano === 0) return json({ inviate: 0, limite_raggiunto: true, oggi: giaOggi, limite: LIMITE_INVITI_GIORNO });
+      const { data: scelte, error } = await db.from("inviti_strutture").select("email").in("id", ids);
       if (error) throw error;
-      const valide = (righe ?? []).filter((r) =>
-        ["da_inviare", "inviata"].includes(r.stato) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email))
-      ).slice(0, restano);
-      if (!valide.length) return json({ inviate: 0, saltate: ids.length, oggi: count ?? 0, limite: LIMITE_INVITI_GIORNO });
-      const emails = valide.map((r) => {
-        const m = mailInvito(String(r.nome), (r.invii ?? 0) > 0);
+      const indirizzi = [...new Set((scelte ?? []).map((r) => String(r.email).trim().toLowerCase()))]
+        .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+      if (!indirizzi.length) return json({ inviate: 0, oggi: giaOggi, limite: LIMITE_INVITI_GIORNO });
+      // Tutte le strutture con quegli indirizzi (anche quelle non selezionate)
+      const { data: tutte, error: e2 } = await db.from("inviti_strutture").select("*").in("email", indirizzi);
+      if (e2) throw e2;
+      const gruppi = new Map<string, Array<Record<string, any>>>();
+      for (const r of tutte ?? []) {
+        const k = String(r.email).trim().toLowerCase();
+        if (!gruppi.has(k)) gruppi.set(k, []);
+        gruppi.get(k)!.push(r);
+      }
+      const daInviare: Array<{ email: string; righe: Array<Record<string, any>> }> = [];
+      for (const k of indirizzi) {
+        const g = gruppi.get(k) ?? [];
+        // se una delle strutture ha detto NO o ha già risposto, quell'indirizzo non si scrive più
+        if (g.some((r) => r.stato === "non_contattare" || r.stato === "risposto")) continue;
+        const righe = g.filter((r) => ["da_inviare", "inviata"].includes(r.stato))
+          .sort((x, y) => String(x.nome).localeCompare(String(y.nome), "it"));
+        if (righe.length) daInviare.push({ email: k, righe });
+      }
+      const lotto = daInviare.slice(0, restano);
+      if (!lotto.length) return json({ inviate: 0, oggi: giaOggi, limite: LIMITE_INVITI_GIORNO });
+      const emails = lotto.map((g) => {
+        const m = mailInvito(g.righe.map((r) => String(r.nome)), g.righe.some((r) => (r.invii ?? 0) > 0));
         return {
-          from: FROM_INFO, to: [String(r.email).trim()], subject: m.subject, html: m.html,
+          from: FROM_INFO, to: [g.email], subject: m.subject, html: m.html,
           headers: { "List-Unsubscribe": "<mailto:info@visitgubbio.eu?subject=NO>" },
         };
       });
@@ -457,16 +493,19 @@ Deno.serve(async (req) => {
         console.error("Resend batch:", res.status, t);
         throw new HttpError(502, res.status === 429 ? "Troppe email: riprova tra un minuto" : "Invio non riuscito: " + t.slice(0, 200));
       }
-      for (const r of valide) {
-        await db.from("inviti_strutture").update({
-          stato: "inviata", invii: (r.invii ?? 0) + 1, ultima_inviata_at: now,
-          prima_inviata_at: r.prima_inviata_at ?? now,
-        }).eq("id", r.id);
+      let strutture = 0;
+      for (const g of lotto) {
+        for (const r of g.righe) {
+          strutture++;
+          await db.from("inviti_strutture").update({
+            stato: "inviata", invii: (r.invii ?? 0) + 1, ultima_inviata_at: now,
+            prima_inviata_at: r.prima_inviata_at ?? now,
+          }).eq("id", r.id);
+        }
       }
       return json({
-        inviate: valide.length, saltate: ids.length - valide.length,
-        oggi: (count ?? 0) + valide.length, limite: LIMITE_INVITI_GIORNO,
-        limite_raggiunto: (count ?? 0) + valide.length >= LIMITE_INVITI_GIORNO,
+        inviate: lotto.length, strutture, oggi: giaOggi + lotto.length, limite: LIMITE_INVITI_GIORNO,
+        limite_raggiunto: giaOggi + lotto.length >= LIMITE_INVITI_GIORNO && daInviare.length > lotto.length,
       });
     }
 
