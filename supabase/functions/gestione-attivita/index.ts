@@ -50,7 +50,7 @@ const FROM_INFO = "Visit Gubbio <info@visitgubbio.eu>";
 const APP_URL = "https://visitgubbio.eu/app";
 // Inviti alle strutture: il piano gratuito di Resend manda al massimo 100
 // email al giorno (comprese quelle dell'app), quindi ne usiamo 80.
-const LIMITE_INVITI_GIORNO = 30;
+const LIMITE_INVITI_GIORNO = 60;
 const INVITI_PER_CHIAMATA = 25;
 
 const corsHeaders = {
