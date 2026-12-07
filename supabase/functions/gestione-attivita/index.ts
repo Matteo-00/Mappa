@@ -33,6 +33,7 @@
 //   supabase functions deploy gestione-attivita
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { importPKCS8, SignJWT } from "npm:jose@5.9.6";
 
 const TABLES = ["ristoranti", "bar", "hotel", "luoghi"];
 // Tra i "luoghi" si possono gestire solo questi tipi.
@@ -49,7 +50,8 @@ const ADMIN_EMAIL = "info@visitgubbio.eu";
 const FROM_INFO = "Visit Gubbio <info@visitgubbio.eu>";
 const APP_URL = "https://visitgubbio.eu/app";
 // Inviti alle strutture: il piano gratuito di Resend manda al massimo 100
-// email al giorno (comprese quelle dell'app), quindi ne usiamo 80.
+// email al giorno; con il piano Pro non c'è limite, ma per non finire
+// nello spam ne mandiamo al massimo 60 al giorno.
 const LIMITE_INVITI_GIORNO = 60;
 const INVITI_PER_CHIAMATA = 25;
 
@@ -321,6 +323,231 @@ async function applyEdit(
 }
 
 // ------------------------------------------------------------------ main
+
+// ==================================================== statistiche
+// Numeri per la pagina /reports: utenti registrati (Supabase) e download
+// da App Store Connect e Google Play. Le chiavi degli store stanno nei
+// Secrets della funzione; se mancano quel riquadro risulta "da collegare".
+const GIORNI_GRAFICO = 14;
+const PLAY_PACKAGE = "it.visitgubbio.app";
+const ANNO_INIZIO = 2025;
+
+type Giorno = { data: string; n: number };
+
+// Data (AAAA-MM-GG) in ora italiana
+function giornoRoma(d: Date) {
+  return d.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+}
+function spostaGiorni(iso: string, n: number) {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function ultimiGiorni(fine: string, quanti: number) {
+  const out: string[] = [];
+  for (let i = quanti - 1; i >= 0; i--) out.push(spostaGiorni(fine, -i));
+  return out;
+}
+function giorniFa(iso: string, oggi: string) {
+  return Math.round((Date.parse(oggi + "T12:00:00Z") - Date.parse(iso + "T12:00:00Z")) / 86400000);
+}
+
+async function cacheLeggi(db: SupabaseClient, store: string, chiave: string) {
+  const { data } = await db.from("statistiche_cache").select("valore")
+    .eq("store", store).eq("chiave", chiave).maybeSingle();
+  return data ? data.valore : undefined;
+}
+async function cacheScrivi(db: SupabaseClient, store: string, chiave: string, valore: unknown) {
+  await db.from("statistiche_cache").upsert({ store, chiave, valore, aggiornato_at: new Date().toISOString() });
+}
+
+async function statUtenti(db: SupabaseClient, oggi: string) {
+  const giorni: string[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    for (const u of data.users) {
+      if ((u as { is_anonymous?: boolean }).is_anonymous) continue;
+      giorni.push(giornoRoma(new Date(u.created_at)));
+    }
+    if (data.users.length < 1000) break;
+  }
+  const conta = (n: number) => giorni.filter((g) => giorniFa(g, oggi) < n).length;
+  return {
+    totale: giorni.length,
+    oggi: conta(1),
+    ultimi7: conta(7),
+    ultimi30: conta(30),
+    giorni: ultimiGiorni(oggi, GIORNI_GRAFICO).map((d) => ({ data: d, n: giorni.filter((g) => g === d).length })),
+  };
+}
+
+// ---------------------------------------------------- App Store Connect
+// Download = prime installazioni (Product Type 1, 1F, 1T, F1): esclusi
+// aggiornamenti e nuovi download dello stesso utente.
+const APPLE_DOWNLOAD = new Set(["1", "1F", "1T", "F1"]);
+
+async function appleToken() {
+  const pem = String(Deno.env.get("APPLE_PRIVATE_KEY")).replace(/\\n/g, "\n");
+  const key = await importPKCS8(pem, "ES256");
+  return await new SignJWT({ aud: "appstoreconnect-v1" })
+    .setProtectedHeader({ alg: "ES256", kid: String(Deno.env.get("APPLE_KEY_ID")), typ: "JWT" })
+    .setIssuer(String(Deno.env.get("APPLE_ISSUER_ID")))
+    .setIssuedAt().setExpirationTime("15m").sign(key);
+}
+
+// Unità scaricate in un report (null = report non disponibile)
+async function appleReport(token: string, freq: string, data: string): Promise<number | null> {
+  const q = new URLSearchParams({
+    "filter[frequency]": freq, "filter[reportDate]": data, "filter[reportSubType]": "SUMMARY",
+    "filter[reportType]": "SALES", "filter[vendorNumber]": String(Deno.env.get("APPLE_VENDOR_NUMBER")),
+    "filter[version]": "1_0",
+  });
+  const res = await fetch("https://api.appstoreconnect.apple.com/v1/salesReports?" + q, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/a-gzip" },
+  });
+  if (res.status === 404) { await res.body?.cancel(); return null; }
+  if (!res.ok) throw new Error(`App Store ${res.status}: ${(await res.text()).slice(0, 160)}`);
+  const testo = await new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))).text();
+  const righe = testo.split(/\r?\n/).filter(Boolean);
+  const h = (righe.shift() ?? "").split("\t");
+  const iU = h.indexOf("Units"), iT = h.indexOf("Product Type Identifier"), iA = h.indexOf("Apple Identifier");
+  const appId = Deno.env.get("APPLE_APP_ID");
+  let n = 0;
+  for (const r of righe) {
+    const c = r.split("\t");
+    if (!APPLE_DOWNLOAD.has(c[iT])) continue;
+    if (appId && iA >= 0 && c[iA] !== appId) continue;
+    n += Number(c[iU]) || 0;
+  }
+  return n;
+}
+
+async function statApple(db: SupabaseClient, oggi: string) {
+  const token = await appleToken();
+  // Report di un periodo, con memoria: i periodi chiusi non cambiano più.
+  const leggi = async (freq: string, data: string, chiuso: boolean): Promise<number | null> => {
+    const k = `${freq}:${data}`;
+    const c = await cacheLeggi(db, "ios", k);
+    if (c !== undefined) return Number(c);
+    const n = await appleReport(token, freq, data);
+    if (n !== null) await cacheScrivi(db, "ios", k, n);
+    else if (chiuso) await cacheScrivi(db, "ios", k, 0);
+    return n;
+  };
+  const ieri = spostaGiorni(oggi, -1);
+  // un giorno è "chiuso" dopo 4 giorni (prima il report può non esserci ancora)
+  const giorno = async (d: string) => (await leggi("DAILY", d, giorniFa(d, oggi) > 4)) ?? 0;
+  const giorniMese = (ym: string, fino: string) => {
+    const out: string[] = [];
+    for (let d = ym + "-01"; d.startsWith(ym) && d <= fino; d = spostaGiorni(d, 1)) out.push(d);
+    return out;
+  };
+  const somma = async (lista: string[]) => (await Promise.all(lista.map(giorno))).reduce((a, b) => a + b, 0);
+  const mese = async (ym: string) => {
+    const fineMese = spostaGiorni(spostaGiorni(ym + "-01", 32).slice(0, 7) + "-01", -1);
+    const n = await leggi("MONTHLY", ym, giorniFa(fineMese, oggi) > 10);
+    return n ?? await somma(giorniMese(ym, fineMese));   // report del mese non ancora pronto
+  };
+  const annoCorr = Number(oggi.slice(0, 4));
+  const meseCorr = oggi.slice(0, 7);
+  let totale = 0;
+  for (let y = ANNO_INIZIO; y < annoCorr; y++) {
+    const n = await leggi("YEARLY", String(y), giorniFa(`${y}-12-31`, oggi) > 20);
+    if (n !== null) totale += n;
+    else for (let m = 1; m <= 12; m++) totale += await mese(`${y}-${String(m).padStart(2, "0")}`);
+  }
+  for (let m = 1; m < Number(meseCorr.slice(5)); m++) totale += await mese(`${annoCorr}-${String(m).padStart(2, "0")}`);
+  totale += await somma(giorniMese(meseCorr, ieri));
+  const fine = spostaGiorni(oggi, -1);
+  const giorni = await Promise.all(ultimiGiorni(fine, GIORNI_GRAFICO).map(async (d) => ({ data: d, n: await giorno(d) })));
+  return { totale, ultimi7: giorni.slice(-7).reduce((a, g) => a + g.n, 0), giorni };
+}
+
+// ---------------------------------------------------- Google Play
+async function googleToken() {
+  const sa = JSON.parse(String(Deno.env.get("GOOGLE_SERVICE_ACCOUNT")));
+  const key = await importPKCS8(sa.private_key, "RS256");
+  const jwt = await new SignJWT({ scope: "https://www.googleapis.com/auth/devstorage.read_only" })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setIssuer(sa.client_email).setAudience("https://oauth2.googleapis.com/token")
+    .setIssuedAt().setExpirationTime("1h").sign(key);
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error("Google: " + (j.error_description || j.error || r.status));
+  return String(j.access_token);
+}
+
+// Righe giornaliere di un report mensile "installs ... overview"
+async function playMese(token: string, bucket: string, nome: string): Promise<Giorno[]> {
+  const url = `https://storage.googleapis.com/storage/v1/b/${bucket}/o/${encodeURIComponent(nome)}?alt=media`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 404) { await res.body?.cancel(); return []; }
+  if (!res.ok) throw new Error(`Google Play ${res.status}: ${(await res.text()).slice(0, 160)}`);
+  const b = new Uint8Array(await res.arrayBuffer());
+  const testo = new TextDecoder(b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : "utf-8").decode(b);
+  const righe = testo.split(/\r?\n/).filter((r) => r.trim());
+  const h = (righe.shift() ?? "").split(",").map((x) => x.replace(/"/g, "").trim());
+  let i = h.indexOf("Daily User Installs");
+  if (i < 0) i = h.indexOf("Daily Device Installs");
+  if (i < 0) i = h.indexOf("Install events");
+  const iD = h.indexOf("Date");
+  return righe.map((r) => {
+    const c = r.split(",").map((x) => x.replace(/"/g, "").trim());
+    return { data: c[iD], n: Number(c[i]) || 0 };
+  });
+}
+
+async function statAndroid(db: SupabaseClient, oggi: string) {
+  const bucket = String(Deno.env.get("GOOGLE_PLAY_BUCKET")).replace(/^gs:\/\//, "").replace(/\/.*$/, "");
+  const token = await googleToken();
+  const prefisso = `stats/installs/installs_${PLAY_PACKAGE}_`;
+  const lista = await fetch(
+    `https://storage.googleapis.com/storage/v1/b/${bucket}/o?prefix=${encodeURIComponent(prefisso)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  const lj = await lista.json();
+  if (!lista.ok) throw new Error("Google Play: " + (lj.error?.message || lista.status));
+  const file = ((lj.items ?? []) as Array<{ name: string }>).map((o) => o.name)
+    .filter((n) => n.endsWith("_overview.csv")).sort();
+  const meseCorr = oggi.slice(0, 7).replace("-", "");
+  let totale = 0;
+  const recenti: Giorno[] = [];
+  for (const nome of file) {
+    const ym = (nome.match(/_(\d{6})_overview/) ?? [])[1] ?? "";
+    const passato = ym < meseCorr && giorniFa(`${ym.slice(0, 4)}-${ym.slice(4)}-28`, oggi) > 10;
+    const vecchio = giorniFa(`${ym.slice(0, 4)}-${ym.slice(4)}-01`, oggi) > 62;
+    if (passato && vecchio) {
+      const c = await cacheLeggi(db, "android", ym);
+      if (c !== undefined) { totale += Number(c); continue; }
+    }
+    const righe = await playMese(token, bucket, nome);
+    const n = righe.reduce((a, r) => a + r.n, 0);
+    totale += n;
+    if (passato) await cacheScrivi(db, "android", ym, n);
+    if (!vecchio) recenti.push(...righe);
+  }
+  const perGiorno = new Map(recenti.map((r) => [r.data, r.n]));
+  const fine = spostaGiorni(oggi, -1);
+  const giorni = ultimiGiorni(fine, GIORNI_GRAFICO).map((d) => ({ data: d, n: perGiorno.get(d) ?? 0 }));
+  const ultimo = recenti.map((r) => r.data).sort().pop() ?? null;
+  return { totale, ultimi7: giorni.slice(-7).reduce((a, g) => a + g.n, 0), giorni, ultimo_dato: ultimo };
+}
+
+async function sezione<T extends object>(attiva: boolean, fn: () => Promise<T>) {
+  if (!attiva) return { collegato: false };
+  try {
+    return { collegato: true, ...(await fn()) };
+  } catch (e) {
+    console.error("statistiche:", e);
+    return { collegato: true, errore: String((e as Error)?.message ?? e).slice(0, 200) };
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -426,6 +653,18 @@ Deno.serve(async (req) => {
     // -------------------------------------------- admin
     if (!isAdmin) return json({ error: "Solo gli amministratori" }, 403);
     const now = new Date().toISOString();
+
+    if (azione === "statistiche") {
+      const oggi = giornoRoma(new Date());
+      const env = (k: string) => !!Deno.env.get(k);
+      const [utenti, ios, android] = await Promise.all([
+        sezione(true, () => statUtenti(db, oggi)),
+        sezione(["APPLE_ISSUER_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY", "APPLE_VENDOR_NUMBER"].every(env),
+          () => statApple(db, oggi)),
+        sezione(["GOOGLE_SERVICE_ACCOUNT", "GOOGLE_PLAY_BUCKET"].every(env), () => statAndroid(db, oggi)),
+      ]);
+      return json({ oggi, aggiornato: new Date().toISOString(), utenti, ios, android });
+    }
 
     if (azione === "anteprima_invito") {
       const lista = (Array.isArray(body.nomi) ? body.nomi : [body.nome])
