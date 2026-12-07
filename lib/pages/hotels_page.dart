@@ -202,6 +202,7 @@ class _HotelsPageState extends State<HotelsPage> {
         context.watch<LanguageService>().currentLanguageCode);
     final isAdmin = context.watch<AuthService>().isAdmin;
     return PlaceListView(
+      showMissingNotice: true,
       title: l10n.hotelsNav,
       fallbackIcon: Icons.hotel_outlined,
       ratingKind: RatingKind.palazzo,

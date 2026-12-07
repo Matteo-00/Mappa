@@ -202,6 +202,7 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
         context.watch<LanguageService>().currentLanguageCode);
     final isAdmin = context.watch<AuthService>().isAdmin;
     return PlaceListView(
+      showMissingNotice: true,
       title: l10n.restaurantsNav,
       fallbackIcon: Icons.restaurant_menu,
       ratingKind: RatingKind.crescia,

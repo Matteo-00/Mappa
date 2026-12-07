@@ -208,6 +208,13 @@ class _LuoghiPageState extends State<LuoghiPage> {
         context.watch<LanguageService>().currentLanguageCode);
     final isAdmin = context.watch<AuthService>().isAdmin;
     return PlaceListView(
+      showMissingNotice: const {
+        LuogoTipo.streetfood,
+        LuogoTipo.agriturismo,
+        LuogoTipo.bnb,
+        LuogoTipo.negozio,
+        LuogoTipo.sport,
+      }.contains(_tipo),
       title: l10n.t(_tipo.navKey),
       fallbackIcon: _tipo.icon,
       ratingKind: RatingKind.stelle,

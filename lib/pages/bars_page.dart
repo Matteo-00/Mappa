@@ -200,6 +200,7 @@ class _BarsPageState extends State<BarsPage> {
         context.watch<LanguageService>().currentLanguageCode);
     final isAdmin = context.watch<AuthService>().isAdmin;
     return PlaceListView(
+      showMissingNotice: true,
       title: l10n.barsNav,
       fallbackIcon: Icons.local_cafe_outlined,
       ratingKind: RatingKind.amaro,
