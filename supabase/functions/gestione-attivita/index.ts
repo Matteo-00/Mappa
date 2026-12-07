@@ -168,9 +168,8 @@ function mailInvito(nome: string, promemoria: boolean) {
   const body = `Buongiorno,<br><br>
 ${intro}siamo lo staff di <strong>Visit Gubbio</strong>, l'app che accompagna turisti e cittadini alla scoperta di Gubbio: storia, itinerari, eventi e i posti migliori dove mangiare, bere e dormire.<br><br>
 Ci farebbe molto piacere inserire anche ${n} nell'app: chi visita la città potrà trovarvi sulla mappa, leggere la vostra scheda con foto e contatti e lasciare una recensione.<br><br>
-Per aderire basta <strong>rispondere a questa email</strong> dicendoci che vi interessa e indicandoci un giorno e un orario in cui possiamo passare a trovarvi in struttura. Preferiamo conoscerci di persona: davanti a un caffè vi racconteremo come funziona l'app e decideremo insieme foto, descrizione e contatti da mostrare. Al resto pensiamo noi!<br><br>
+Per aderire basta <strong>rispondere a questa email</strong> dicendoci che vi interessa e indicandoci un giorno e un orario in cui possiamo passare a trovarvi in struttura. Preferiamo conoscerci di persona: vi racconteremo come funziona l'app e decideremo insieme foto, descrizione e contatti da mostrare. Al resto pensiamo noi!<br><br>
 <a href="https://visitgubbio.eu" style="display:inline-block;background:#b13b2e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Scopri Visit Gubbio</a><br><br>
-Il caffè lo offrite voi, le chiacchiere le portiamo noi 😄<br>
 A presto, magari proprio da voi!<br>
 <strong>Lo staff di Visit Gubbio</strong><br>
 <a href="mailto:info@visitgubbio.eu" style="color:#b13b2e">info@visitgubbio.eu</a> · <a href="https://visitgubbio.eu" style="color:#b13b2e">visitgubbio.eu</a>
