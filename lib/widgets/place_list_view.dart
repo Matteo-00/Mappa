@@ -136,6 +136,16 @@ class _PlaceListViewState extends State<PlaceListView> {
 
   bool _bigMap = false;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showMissingNotice) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _MissingVenuesSheet.maybeShow(context);
+      });
+    }
+  }
+
   AppLocalizations get _l => AppLocalizations.of(
       context.watch<LanguageService>().currentLanguageCode);
 
@@ -156,7 +166,6 @@ class _PlaceListViewState extends State<PlaceListView> {
               _buildMap(l),
               _buildSearchBar(),
               widget.filterBar,
-              if (widget.showMissingNotice) const _MissingVenuesNotice(),
               _LocationBanner(visible: !widget.locationAvailable),
               if (widget.items.isEmpty)
                 Padding(
@@ -376,118 +385,125 @@ class _LocationBanner extends StatelessWidget {
   }
 }
 
-/// Avviso: l'elenco dei locali non è ancora completo. Si chiude con la X
-/// (una volta chiuso non ricompare, in nessuna sezione).
-class _MissingVenuesNotice extends StatefulWidget {
-  const _MissingVenuesNotice();
-
-  @override
-  State<_MissingVenuesNotice> createState() => _MissingVenuesNoticeState();
-}
-
-class _MissingVenuesNoticeState extends State<_MissingVenuesNotice> {
-  static const _prefKey = 'missing_venues_notice_closed';
+/// Avviso "non tutti i locali sono ancora presenti": pannello dal basso
+/// mostrato una volta per ogni apertura dell'app (alla prima sezione di
+/// attività aperta), finché l'utente non tocca "Non mostrare più".
+/// Così non toglie spazio alla lista.
+class _MissingVenuesSheet {
+  static const _prefKey = 'missing_venues_notice_hidden';
   static const _email = 'info@visitgubbio.eu';
-  static bool? _closed; // condiviso tra le sezioni, letto una volta sola
+  static bool _checked = false;
 
-  late final TapGestureRecognizer _emailTap = TapGestureRecognizer()
-    ..onTap = () => launchUrl(Uri(scheme: 'mailto', path: _email));
-
-  @override
-  void initState() {
-    super.initState();
-    if (_closed == null) {
-      SharedPreferences.getInstance().then((p) {
-        _closed = p.getBool(_prefKey) ?? false;
-        if (mounted) setState(() {});
-      }).catchError((_) {
-        _closed = false;
-        if (mounted) setState(() {});
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _emailTap.dispose();
-    super.dispose();
-  }
-
-  Future<void> _close() async {
-    setState(() => _closed = true);
+  static Future<void> maybeShow(BuildContext context) async {
+    if (_checked) return;
+    _checked = true;
     try {
-      final p = await SharedPreferences.getInstance();
-      await p.setBool(_prefKey, true);
-    } catch (_) {}
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_closed != false) return const SizedBox.shrink();
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_prefKey) ?? false) return;
+    } catch (_) {
+      return;
+    }
+    if (!context.mounted) return;
     final l = AppLocalizations.of(
-        context.watch<LanguageService>().currentLanguageCode);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 6, 20, 6),
-      padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF4DC),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF0D9A8)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 1),
-            child: Text('🚧', style: TextStyle(fontSize: 18)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l.t('missingVenuesTitle'),
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.bluNotte,
+        context.read<LanguageService>().currentLanguageCode);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.avorio,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.bluNotte.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text.rich(
-                  TextSpan(
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.35,
-                      color: AppColors.bluNotte.withValues(alpha: 0.85),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.rossoGubbio.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
                     ),
-                    children: [
-                      TextSpan(text: l.t('missingVenuesBody')),
-                      TextSpan(
-                        text: _email,
-                        recognizer: _emailTap,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.rossoGubbio,
-                          decoration: TextDecoration.underline,
-                          decorationColor: AppColors.rossoGubbio,
-                        ),
-                      ),
-                    ],
+                    child: const Icon(Icons.storefront_outlined,
+                        size: 22, color: AppColors.rossoGubbio),
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l.t('missingVenuesTitle'),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.bluNotte,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                l.t('missingVenuesBody'),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.4,
+                  color: AppColors.bluNotte.withValues(alpha: 0.85),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () =>
+                      launchUrl(Uri(scheme: 'mailto', path: _email)),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.rossoGubbio,
+                      padding: const EdgeInsets.symmetric(vertical: 12)),
+                  icon: const Icon(Icons.mail_outline, size: 18),
+                  label: Text(l.t('missingVenuesCta')),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      try {
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setBool(_prefKey, true);
+                      } catch (_) {}
+                    },
+                    style: TextButton.styleFrom(
+                        foregroundColor:
+                            AppColors.bluNotte.withValues(alpha: 0.6)),
+                    child: Text(l.t('missingVenuesNever')),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    style: TextButton.styleFrom(
+                        foregroundColor: AppColors.bluNotte),
+                    child: Text(l.t('missingVenuesOk'),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ],
           ),
-          IconButton(
-            onPressed: _close,
-            icon: const Icon(Icons.close, size: 18),
-            color: AppColors.bluNotte.withValues(alpha: 0.6),
-            visualDensity: VisualDensity.compact,
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          ),
-        ],
+        ),
       ),
     );
   }
