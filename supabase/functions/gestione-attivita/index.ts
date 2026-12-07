@@ -14,6 +14,9 @@
 //     decidi_richiesta  { id, approva: true|false, motivo? }
 //     revoca            { id }
 //     decidi_modifica   { id, approva: true|false, motivo? }
+//     invita            { ids: [...] }  invito alle strutture della pagina
+//                       visitgubbio.eu/reports (tabella inviti_strutture);
+//                       massimo LIMITE_INVITI_GIORNO al giorno
 //     benvenuto         { entity_type, entity_id, email, titolare? }
 //                       email di benvenuto (da info@) al locale appena
 //                       inserito; una sola volta per attività e indirizzo
@@ -45,6 +48,10 @@ const ADMIN_EMAIL = "info@visitgubbio.eu";
 // Mittente dell'email di benvenuto ai locali: le risposte arrivano a info@.
 const FROM_INFO = "Visit Gubbio <info@visitgubbio.eu>";
 const APP_URL = "https://visitgubbio.eu/app";
+// Inviti alle strutture: il piano gratuito di Resend manda al massimo 100
+// email al giorno (comprese quelle dell'app), quindi ne usiamo 80.
+const LIMITE_INVITI_GIORNO = 80;
+const INVITI_PER_CHIAMATA = 25;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -151,6 +158,25 @@ function tuoLocale(table: string, tipo: unknown) {
     case "sport": return "il tuo impianto sportivo";
     default: return "il tuo locale";
   }
+}
+
+function mailInvito(nome: string, promemoria: boolean) {
+  const n = `<strong>${esc(nome)}</strong>`;
+  const intro = promemoria
+    ? "vi riscriviamo nel caso il nostro messaggio precedente vi fosse sfuggito.<br><br>"
+    : "";
+  const body = `Buongiorno,<br><br>
+${intro}siamo lo staff di <strong>Visit Gubbio</strong>, l'app che accompagna turisti e cittadini alla scoperta di Gubbio: storia, itinerari, eventi e i posti migliori dove mangiare, bere e dormire.<br><br>
+Ci farebbe molto piacere inserire anche ${n} nell'app: chi visita la città potrà trovarvi sulla mappa, leggere la vostra scheda con foto e contatti e lasciare una recensione.<br><br>
+Per aderire basta <strong>rispondere a questa email</strong> con una breve descrizione, qualche foto e i contatti che volete mostrare (telefono, sito web). Al resto pensiamo noi. Una volta online potrete anche gestire la scheda in prima persona dall'app, aggiornando testi, contatti e fino a 6 foto.<br><br>
+Per qualsiasi domanda siamo a vostra disposizione: rispondete pure a questa email e vi ricontatteremo volentieri.<br><br>
+<a href="https://visitgubbio.eu" style="display:inline-block;background:#b13b2e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Scopri Visit Gubbio</a><br><br>
+Grazie per l'attenzione e buon lavoro!<br>
+<strong>Lo staff di Visit Gubbio</strong><br>
+<a href="mailto:info@visitgubbio.eu" style="color:#b13b2e">info@visitgubbio.eu</a> · <a href="https://visitgubbio.eu" style="color:#b13b2e">visitgubbio.eu</a>
+<br><br><span style="font-size:11.5px;color:#8c857d;line-height:1.5">Vi scriviamo perché il vostro indirizzo è pubblicato tra i contatti della vostra struttura negli elenchi della Regione Umbria. Se non desiderate ricevere altre comunicazioni da Visit Gubbio rispondete a questa email con "NO": non vi scriveremo più. <a href="https://visitgubbio.eu/privacy-policy.html#contatti-attivita" style="color:#8c857d">Informativa privacy</a></span>`;
+  const subject = (promemoria ? "Promemoria: " : "") + `${nome}, vi aspettiamo su Visit Gubbio`;
+  return { subject, html: layout("Vi aspettiamo su Visit Gubbio!", body) };
 }
 
 function mailBenvenuto(nome: string, titolare: string, table: string, tipo: unknown) {
@@ -387,6 +413,57 @@ Deno.serve(async (req) => {
     // -------------------------------------------- admin
     if (!isAdmin) return json({ error: "Solo gli amministratori" }, 403);
     const now = new Date().toISOString();
+
+    if (azione === "invita") {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, INVITI_PER_CHIAMATA);
+      if (!ids.length) throw new HttpError(400, "Nessuna struttura scelta");
+      const key = Deno.env.get("RESEND_API_KEY");
+      if (!key) throw new HttpError(500, "Email non configurate (RESEND_API_KEY)");
+      // Quante ne sono già partite oggi (ora italiana)?
+      const adesso = new Date();
+      const roma = new Date(adesso.toLocaleString("en-US", { timeZone: "Europe/Rome" }));
+      const scarto = roma.getTime() - adesso.getTime(); // fuso di Roma rispetto al server
+      roma.setHours(0, 0, 0, 0);
+      const inizio = new Date(roma.getTime() - scarto).toISOString(); // mezzanotte italiana
+      const { count } = await db.from("inviti_strutture").select("id", { count: "exact", head: true })
+        .gte("ultima_inviata_at", inizio);
+      const restano = Math.max(0, LIMITE_INVITI_GIORNO - (count ?? 0));
+      if (restano === 0) return json({ inviate: 0, limite_raggiunto: true, oggi: count ?? 0, limite: LIMITE_INVITI_GIORNO });
+      const { data: righe, error } = await db.from("inviti_strutture").select("*").in("id", ids);
+      if (error) throw error;
+      const valide = (righe ?? []).filter((r) =>
+        ["da_inviare", "inviata"].includes(r.stato) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email))
+      ).slice(0, restano);
+      if (!valide.length) return json({ inviate: 0, saltate: ids.length, oggi: count ?? 0, limite: LIMITE_INVITI_GIORNO });
+      const emails = valide.map((r) => {
+        const m = mailInvito(String(r.nome), (r.invii ?? 0) > 0);
+        return {
+          from: FROM_INFO, to: [String(r.email).trim()], subject: m.subject, html: m.html,
+          headers: { "List-Unsubscribe": "<mailto:info@visitgubbio.eu?subject=NO>" },
+        };
+      });
+      const res = await fetch("https://api.resend.com/emails/batch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(emails),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        console.error("Resend batch:", res.status, t);
+        throw new HttpError(502, res.status === 429 ? "Troppe email: riprova tra un minuto" : "Invio non riuscito: " + t.slice(0, 200));
+      }
+      for (const r of valide) {
+        await db.from("inviti_strutture").update({
+          stato: "inviata", invii: (r.invii ?? 0) + 1, ultima_inviata_at: now,
+          prima_inviata_at: r.prima_inviata_at ?? now,
+        }).eq("id", r.id);
+      }
+      return json({
+        inviate: valide.length, saltate: ids.length - valide.length,
+        oggi: (count ?? 0) + valide.length, limite: LIMITE_INVITI_GIORNO,
+        limite_raggiunto: (count ?? 0) + valide.length >= LIMITE_INVITI_GIORNO,
+      });
+    }
 
     if (azione === "benvenuto") {
       const table = String(body.entity_type);
