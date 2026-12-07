@@ -29,8 +29,11 @@ CREATE TABLE IF NOT EXISTS public.inviti_strutture (
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS inviti_email_unica
-  ON public.inviti_strutture (lower(email));
+-- La stessa email può servire più strutture (stesso titolare): è unica
+-- la coppia email + nome.
+DROP INDEX IF EXISTS public.inviti_email_unica;
+CREATE UNIQUE INDEX IF NOT EXISTS inviti_email_nome_unici
+  ON public.inviti_strutture (lower(email), lower(nome));
 
 ALTER TABLE public.inviti_strutture ENABLE ROW LEVEL SECURITY;
 
