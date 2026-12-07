@@ -483,7 +483,7 @@ async function googleToken() {
 }
 
 // Righe giornaliere di un report mensile "installs ... overview"
-async function playMese(token: string, bucket: string, nome: string): Promise<Giorno[]> {
+async function playMese(token: string, bucket: string, nome: string, colonne = ["Daily User Installs", "Daily Device Installs", "Install events"]): Promise<Giorno[]> {
   const url = `https://storage.googleapis.com/storage/v1/b/${bucket}/o/${encodeURIComponent(nome)}?alt=media`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 404) { await res.body?.cancel(); return []; }
@@ -492,9 +492,8 @@ async function playMese(token: string, bucket: string, nome: string): Promise<Gi
   const testo = new TextDecoder(b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : "utf-8").decode(b);
   const righe = testo.split(/\r?\n/).filter((r) => r.trim());
   const h = (righe.shift() ?? "").split(",").map((x) => x.replace(/"/g, "").trim());
-  let i = h.indexOf("Daily User Installs");
-  if (i < 0) i = h.indexOf("Daily Device Installs");
-  if (i < 0) i = h.indexOf("Install events");
+  const i = colonne.map((c) => h.indexOf(c)).find((x) => x >= 0) ?? -1;
+  if (i < 0) return [];
   const iD = h.indexOf("Date");
   return righe.map((r) => {
     const c = r.split(",").map((x) => x.replace(/"/g, "").trim());
@@ -535,7 +534,24 @@ async function statAndroid(db: SupabaseClient, oggi: string) {
   const fine = spostaGiorni(oggi, -1);
   const giorni = ultimiGiorni(fine, GIORNI_GRAFICO).map((d) => ({ data: d, n: perGiorno.get(d) ?? 0 }));
   const ultimo = recenti.map((r) => r.data).sort().pop() ?? null;
-  return { totale, ultimi7: giorni.slice(-7).reduce((a, g) => a + g.n, 0), giorni, ultimo_dato: ultimo };
+
+  // Arresti anomali e ANR (blocchi "l'app non risponde") degli ultimi due mesi
+  let arresti = null;
+  try {
+    const mesi = [spostaGiorni(oggi.slice(0, 7) + "-01", -1).slice(0, 7), oggi.slice(0, 7)].map((m) => m.replace("-", ""));
+    const crash: Giorno[] = [], anr: Giorno[] = [];
+    for (const ym of mesi) {
+      const nome = `stats/crashes/crashes_${PLAY_PACKAGE}_${ym}_overview.csv`;
+      crash.push(...await playMese(token, bucket, nome, ["Daily Crashes"]));
+      anr.push(...await playMese(token, bucket, nome, ["Daily ANRs"]));
+    }
+    const somma = (l: Giorno[], g: number) => l.filter((r) => giorniFa(r.data, oggi) <= g && giorniFa(r.data, oggi) > 0)
+      .reduce((a, r) => a + r.n, 0);
+    arresti = { ultimi7: somma(crash, 7), ultimi30: somma(crash, 30), anr7: somma(anr, 7) };
+  } catch (e) {
+    console.error("arresti anomali:", e);
+  }
+  return { totale, ultimi7: giorni.slice(-7).reduce((a, g) => a + g.n, 0), giorni, ultimo_dato: ultimo, arresti };
 }
 
 async function sezione<T extends object>(attiva: boolean, fn: () => Promise<T>) {
