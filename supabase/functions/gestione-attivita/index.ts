@@ -413,6 +413,12 @@ Deno.serve(async (req) => {
     if (!isAdmin) return json({ error: "Solo gli amministratori" }, 403);
     const now = new Date().toISOString();
 
+    if (azione === "anteprima_invito") {
+      const nome = String(body.nome ?? "").trim().slice(0, 120) || "La vostra struttura";
+      const m = mailInvito(nome, body.promemoria === true);
+      return json({ from: FROM_INFO, subject: m.subject, html: m.html });
+    }
+
     if (azione === "invita") {
       const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, INVITI_PER_CHIAMATA);
       if (!ids.length) throw new HttpError(400, "Nessuna struttura scelta");
