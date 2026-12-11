@@ -29,7 +29,8 @@
 //     pubblica_scadute
 //
 // Email (Resend, chiave RESEND_API_KEY tra i "Secrets" delle funzioni):
-//   - agli admin: solo le nuove richieste di gestione;
+//   - agli admin (e a info@visitgubbio.eu): nuove richieste di gestione,
+//     modifiche proposte ed eventi proposti dai titolari;
 //   - al titolare: richiesta approvata/rifiutata, modifiche approvate,
 //     rifiutate o pubblicate in automatico.
 // Senza la chiave le email si saltano e tutto il resto funziona.
@@ -384,6 +385,29 @@ async function mailAdminEvento(db: SupabaseClient, ev: Record<string, unknown>) 
 ${esc(String(ev.descrizione)).replaceAll("\n", "<br>")}<br><br>
 Se nessuno decide entro 3 giorni verrà pubblicato in automatico. Apri l'app con un account admin e tocca l'icona delle segnalazioni nella home, scheda «Eventi».`;
   await sendMail(to, `Nuovo evento da approvare: ${ev.titolo}`, layout("Nuovo evento proposto", body));
+}
+
+const NOMI_CAMPI: Record<string, string> = {
+  nome: "Nome", descrizione: "Descrizione", indirizzo: "Indirizzo", telefono: "Telefono",
+  sito_web: "Sito web", tags: "Tag", image_url: "Foto principale", galleria: "Foto del locale", menu: "Menu / listino",
+};
+
+// Avviso a info@ (e agli admin) quando un titolare propone modifiche.
+async function mailAdminModifica(db: SupabaseClient, nome: string, email: string, dati: Record<string, unknown>) {
+  const { data } = await db.from("utenti").select("email").eq("ruolo", "admin");
+  const to = [...new Set([ADMIN_EMAIL, ...(data ?? []).map((u) => u.email as string)])];
+  const righe = Object.entries(dati).map(([k, v]) => {
+    let val: string;
+    if (Array.isArray(v) && (k === "galleria" || k === "menu")) val = `${v.length} foto`;
+    else if (Array.isArray(v)) val = v.join(", ");
+    else if (k === "image_url") val = v ? "nuova foto" : "rimossa";
+    else val = String(v ?? "—");
+    if (val.length > 300) val = val.slice(0, 300) + "…";
+    return `<strong>${esc(NOMI_CAMPI[k] ?? k)}:</strong> ${esc(val).replaceAll("\n", "<br>")}`;
+  }).join("<br>");
+  const body = `Il titolare di <strong>${esc(nome)}</strong> (${esc(email)}) ha proposto delle modifiche alla scheda.<br><br>${righe}<br><br>
+Se nessuno decide entro 3 giorni verranno pubblicate in automatico. Apri l'app con un account admin e tocca l'icona delle segnalazioni nella home, scheda «Modifiche».`;
+  await sendMail(to, `Modifiche da controllare: ${nome}`, layout("Modifiche proposte", body));
 }
 
 // ------------------------------------------------------------------ main
@@ -786,6 +810,9 @@ Deno.serve(async (req) => {
         user_id: user.id, dati, precedenti,
       });
       if (error) throw error;
+      try {
+        await mailAdminModifica(db, String(ent.nome ?? ""), String(me?.email ?? user.email ?? ""), dati);
+      } catch (e) { console.error("mail modifica", e); }
       return json({ ok: true });
     }
 
