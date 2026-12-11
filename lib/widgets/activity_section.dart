@@ -299,6 +299,9 @@ class _ActivityOwnerTileState extends State<ActivityOwnerTile> {
             title: l.t('claimTitle'),
             text: l.t('claimPending'),
           ));
+        } else if (st.hasOwner) {
+          // Il locale ha già un titolare approvato: nessun banner per
+          // chiederne la gestione.
         } else if (st.ownsOther) {
           // Gestisce già un altro locale: niente banner grande, solo un
           // collegamento discreto (se è titolare anche di questo).
@@ -358,6 +361,7 @@ class _ActivityOwnerTileState extends State<ActivityOwnerTile> {
           ));
         }
 
+        if (children.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(top: 20),
           child: Column(

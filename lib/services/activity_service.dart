@@ -222,6 +222,10 @@ class ActivityStatus {
   /// banner "È il tuo locale?".
   final bool ownsOther;
 
+  /// L'attività ha già un titolare approvato (chiunque sia): a nessun altro
+  /// si propone di "riscattarla".
+  final bool hasOwner;
+
   const ActivityStatus({
     this.gallery = const [],
     this.menu = const [],
@@ -230,6 +234,7 @@ class ActivityStatus {
     this.row,
     this.myEvents = const [],
     this.ownsOther = false,
+    this.hasOwner = false,
   });
 
   bool get isOwner => myClaim?.isApproved ?? false;
@@ -325,6 +330,16 @@ class ActivityService {
     ActivityEdit? edit;
     var events = <EventProposal>[];
     var ownsOther = false;
+    var hasOwner = false;
+    try {
+      // Funzione pubblica: dice solo se c'è un gestore, non chi è.
+      hasOwner = await _db.rpc('attivita_gestita',
+              params: {'p_type': table, 'p_id': id}) ==
+          true;
+    } catch (e) {
+      // supabase_attivita_gestita.sql non ancora eseguito.
+      debugPrint('ActivityService.load attivita_gestita: $e');
+    }
     final me = _db.auth.currentUser?.id;
     if (me != null) {
       try {
@@ -389,6 +404,7 @@ class ActivityService {
       row: row,
       myEvents: events,
       ownsOther: ownsOther,
+      hasOwner: hasOwner || (claim?.isApproved ?? false),
     );
   }
 
