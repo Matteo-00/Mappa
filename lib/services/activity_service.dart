@@ -7,7 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../pages/map_page.dart' show MapKind;
 import 'content_service.dart';
 
-/// Una foto della sezione "Menu e foto" / "Listino e foto" / "Galleria".
+/// Una foto della sezione "Foto" o "Menu" / "Listino prezzi" di un'attività.
 class GalleryPhoto {
   final String url;
   final String thumb;
@@ -105,8 +105,9 @@ class ActivityEdit {
 
   bool get isPending => status == 'in_revisione';
 
-  /// Quando si pubblica da sola (2 giorni dopo l'invio).
-  DateTime get autoPublishAt => createdAt.add(const Duration(hours: 48));
+  /// Quando si pubblica da sola (3 giorni dopo l'invio).
+  DateTime get autoPublishAt =>
+      createdAt.add(const Duration(hours: ActivityService.reviewHours));
 
   factory ActivityEdit.fromJson(Map<String, dynamic> j) => ActivityEdit(
         id: j['id'].toString(),
@@ -124,9 +125,84 @@ class ActivityEdit {
       );
 }
 
+/// Evento proposto dal titolare di un'attività, in attesa di approvazione.
+/// Approvato (o dopo 3 giorni senza decisione) diventa un evento normale.
+class EventProposal {
+  final String id;
+  final String entityType;
+  final String entityId;
+  final String entityName;
+  final String userId;
+  final String title;
+  final String description;
+  final String place;
+  final double? lat;
+  final double? lng;
+  final DateTime start;
+  final DateTime end;
+  final String? imageUrl;
+
+  /// in_revisione, approvata, rifiutata, pubblicata_auto
+  final String status;
+  final String? reason;
+  final DateTime createdAt;
+
+  const EventProposal({
+    required this.id,
+    required this.entityType,
+    required this.entityId,
+    required this.entityName,
+    required this.userId,
+    required this.title,
+    required this.description,
+    required this.place,
+    required this.lat,
+    required this.lng,
+    required this.start,
+    required this.end,
+    required this.imageUrl,
+    required this.status,
+    required this.reason,
+    required this.createdAt,
+  });
+
+  bool get isPending => status == 'in_revisione';
+  bool get isRejected => status == 'rifiutata';
+
+  DateTime get autoPublishAt =>
+      createdAt.add(const Duration(hours: ActivityService.reviewHours));
+
+  factory EventProposal.fromJson(Map<String, dynamic> j) {
+    DateTime d(String k) =>
+        DateTime.tryParse('${j[k]}')?.toLocal() ?? DateTime.now();
+    return EventProposal(
+      id: j['id'].toString(),
+      entityType: j['entity_type'].toString(),
+      entityId: j['entity_id'].toString(),
+      entityName: (j['entity_nome'] ?? '').toString(),
+      userId: j['user_id'].toString(),
+      title: (j['titolo'] ?? '').toString(),
+      description: (j['descrizione'] ?? '').toString(),
+      place: (j['luogo'] ?? '').toString(),
+      lat: (j['latitudine'] as num?)?.toDouble(),
+      lng: (j['longitudine'] as num?)?.toDouble(),
+      start: d('data_inizio'),
+      end: d('data_fine'),
+      imageUrl: j['image_url'] as String?,
+      status: (j['stato'] ?? '').toString(),
+      reason: j['motivo'] as String?,
+      createdAt: d('created_at'),
+    );
+  }
+}
+
 /// Stato della scheda per chi la sta guardando.
 class ActivityStatus {
+  /// Foto del locale (colonna `galleria`).
   final List<GalleryPhoto> gallery;
+
+  /// Foto del menu o del listino prezzi (colonna `menu`).
+  final List<GalleryPhoto> menu;
 
   /// Ultima richiesta di gestione fatta da questo utente (o null).
   final ActivityClaim? myClaim;
@@ -138,11 +214,22 @@ class ActivityStatus {
   /// modifica.
   final Map<String, dynamic>? row;
 
+  /// Eventi proposti dal titolare per questa attività (ultimi, anche
+  /// rifiutati), per mostrargli a che punto sono.
+  final List<EventProposal> myEvents;
+
+  /// L'utente gestisce già un'altra attività: non gli si mostra il grande
+  /// banner "È il tuo locale?".
+  final bool ownsOther;
+
   const ActivityStatus({
     this.gallery = const [],
+    this.menu = const [],
     this.myClaim,
     this.myPendingEdit,
     this.row,
+    this.myEvents = const [],
+    this.ownsOther = false,
   });
 
   bool get isOwner => myClaim?.isApproved ?? false;
@@ -152,8 +239,13 @@ class ActivityStatus {
 class ActivityService {
   static SupabaseClient get _db => Supabase.instance.client;
 
-  /// Numero massimo di foto per attività.
+  /// Numero massimo di foto del locale e di foto del menu / listino.
   static const maxPhotos = 6;
+  static const maxMenu = 6;
+
+  /// Ore prima che modifiche ed eventi dei titolari si pubblichino da soli
+  /// (se nessun admin decide prima). Uguale a ORE_REVISIONE nella funzione.
+  static const reviewHours = 72;
 
   static const _luoghiGestibili = {
     MapKind.agriturismo,
@@ -161,6 +253,8 @@ class ActivityService {
     MapKind.sport,
     MapKind.streetfood,
     MapKind.bnb,
+    MapKind.pub,
+    MapKind.gelateria,
   };
 
   /// Tabella dell'attività, oppure null se per quel tipo non ci sono
@@ -178,20 +272,21 @@ class ActivityService {
     }
   }
 
-  /// Chiave di traduzione del titolo della sezione foto.
-  static String sectionKey(String mapKind) {
+  /// Chiave di traduzione del titolo della sezione con le foto del locale.
+  static String sectionKey(String mapKind) => 'galPhotos';
+
+  /// Chiave di traduzione della sezione menu: "Menu" per i locali dove si
+  /// mangia e si beve, "Listino prezzi" per tutti gli altri.
+  static String menuKey(String mapKind) {
     switch (mapKind) {
       case MapKind.restaurant:
       case MapKind.bar:
-        return 'galMenu';
       case MapKind.streetfood:
-        return 'galMenu';
-      case MapKind.hotel:
-      case MapKind.agriturismo:
-      case MapKind.bnb:
-        return 'galListino';
+      case MapKind.pub:
+      case MapKind.gelateria:
+        return 'galMenuOnly';
       default:
-        return 'galGeneric';
+        return 'galListinoOnly';
     }
   }
 
@@ -225,6 +320,8 @@ class ActivityService {
     }
     ActivityClaim? claim;
     ActivityEdit? edit;
+    var events = <EventProposal>[];
+    var ownsOther = false;
     final me = _db.auth.currentUser?.id;
     if (me != null) {
       try {
@@ -251,6 +348,30 @@ class ActivityService {
           if ((e as List).isNotEmpty) {
             edit = ActivityEdit.fromJson(Map<String, dynamic>.from(e.first));
           }
+          try {
+            final ev = await _db
+                .from('eventi_proposte')
+                .select()
+                .eq('entity_type', table)
+                .eq('entity_id', id)
+                .eq('user_id', me)
+                .order('created_at', ascending: false)
+                .limit(5);
+            events = (ev as List)
+                .map((r) => EventProposal.fromJson(Map<String, dynamic>.from(r)))
+                .toList();
+          } catch (e) {
+            // supabase_eventi_attivita.sql non ancora eseguito.
+            debugPrint('ActivityService.load eventi: $e');
+          }
+        } else if (claim == null) {
+          final o = await _db
+              .from('gestioni_attivita')
+              .select('id')
+              .eq('user_id', me)
+              .eq('stato', 'approvata')
+              .limit(1);
+          ownsOther = (o as List).isNotEmpty;
         }
       } catch (e) {
         // Tabelle non ancora create: nessuna gestione.
@@ -259,9 +380,12 @@ class ActivityService {
     }
     return ActivityStatus(
       gallery: parseGallery(row?['galleria']),
+      menu: parseGallery(row?['menu']),
       myClaim: claim,
       myPendingEdit: edit,
       row: row,
+      myEvents: events,
+      ownsOther: ownsOther,
     );
   }
 
@@ -376,7 +500,57 @@ class ActivityService {
         'dati': data,
       });
 
+  /// Il titolare propone un evento del suo locale (va in approvazione).
+  static Future<void> proposeEvent({
+    required String table,
+    required String id,
+    required String title,
+    required String description,
+    required String place,
+    required double lat,
+    required double lng,
+    required DateTime start,
+    required DateTime end,
+    required String imageUrl,
+  }) =>
+      _call({
+        'azione': 'proponi_evento',
+        'entity_type': table,
+        'entity_id': id,
+        'titolo': title,
+        'descrizione': description,
+        'luogo': place,
+        'latitudine': lat,
+        'longitudine': lng,
+        'data_inizio': start.toUtc().toIso8601String(),
+        'data_fine': end.toUtc().toIso8601String(),
+        'image_url': imageUrl,
+      });
+
   // -------------------------------------------------------------- admin
+
+  static Future<List<EventProposal>> fetchPendingEvents() async {
+    try {
+      final rows = await _db
+          .from('eventi_proposte')
+          .select()
+          .eq('stato', 'in_revisione')
+          .order('created_at');
+      return (rows as List)
+          .map((r) => EventProposal.fromJson(Map<String, dynamic>.from(r)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<void> decideEvent(String id, bool approve, {String? reason}) =>
+      _call({
+        'azione': 'decidi_evento',
+        'id': id,
+        'approva': approve,
+        'motivo': reason,
+      });
 
   static Future<List<ActivityClaim>> fetchClaims({
     bool pendingOnly = true,
@@ -412,7 +586,15 @@ class ActivityService {
           .from('modifiche_attivita')
           .select('id')
           .eq('stato', 'in_revisione');
-      return (a as List).length + (b as List).length;
+      var c = 0;
+      try {
+        final e = await _db
+            .from('eventi_proposte')
+            .select('id')
+            .eq('stato', 'in_revisione');
+        c = (e as List).length;
+      } catch (_) {}
+      return (a as List).length + (b as List).length + c;
     } catch (_) {
       return 0;
     }

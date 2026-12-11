@@ -47,6 +47,7 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
   late final TextEditingController _name, _desc, _address, _phone, _site, _tags;
   String? _cover;
   late List<GalleryPhoto> _gallery;
+  late List<GalleryPhoto> _menu;
   bool _busy = false;
   String? _busyText;
 
@@ -67,6 +68,7 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
     );
     _cover = _start['image_url'] as String?;
     _gallery = ActivityService.parseGallery(_start['galleria']);
+    _menu = ActivityService.parseGallery(_start['menu']);
   }
 
   @override
@@ -106,8 +108,10 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
     }
   }
 
-  Future<void> _addPhoto() async {
-    if (_gallery.length >= ActivityService.maxPhotos) return;
+  Future<void> _addPhoto({bool menu = false}) async {
+    final list = menu ? _menu : _gallery;
+    final max = menu ? ActivityService.maxMenu : ActivityService.maxPhotos;
+    if (list.length >= max) return;
     final file = await _pick();
     if (file == null) return;
     setState(() {
@@ -118,7 +122,13 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
       final bytes = await file.readAsBytes();
       final p = await ActivityService.uploadPhoto(bytes,
           asAdmin: widget.asAdmin);
-      setState(() => _gallery = [..._gallery, p]);
+      setState(() {
+        if (menu) {
+          _menu = [..._menu, p];
+        } else {
+          _gallery = [..._gallery, p];
+        }
+      });
     } catch (e) {
       if (mounted) showErrorSnackBar(context, e);
     } finally {
@@ -126,7 +136,7 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
     }
   }
 
-  Future<void> _removePhoto(int i) async {
+  Future<void> _removePhoto(int i, {bool menu = false}) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -142,7 +152,14 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
         ],
       ),
     );
-    if (ok == true) setState(() => _gallery = [..._gallery]..removeAt(i));
+    if (ok != true) return;
+    setState(() {
+      if (menu) {
+        _menu = [..._menu]..removeAt(i);
+      } else {
+        _gallery = [..._gallery]..removeAt(i);
+      }
+    });
   }
 
   /// Solo i campi cambiati rispetto alla scheda pubblicata.
@@ -161,11 +178,12 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
           .toList(),
       'image_url': _cover,
       'galleria': _gallery.map((p) => p.toJson()).toList(),
+      'menu': _menu.map((p) => p.toJson()).toList(),
     };
     final row = widget.row;
     bool same(String k) {
       final a = now[k];
-      final b = k == 'galleria'
+      final b = k == 'galleria' || k == 'menu'
           ? ActivityService.parseGallery(row[k]).map((p) => p.toJson()).toList()
           : row[k];
       if (a is List || b is List) {
@@ -232,6 +250,7 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
     final l = AppLocalizations.of(
         context.watch<LanguageService>().currentLanguageCode);
     final section = l.t(ActivityService.sectionKey(widget.mapKind));
+    final menuSection = l.t(ActivityService.menuKey(widget.mapKind));
     return Scaffold(
       backgroundColor: AppColors.avorio,
       body: Stack(
@@ -332,74 +351,11 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      _title(section),
-                      const SizedBox(height: 4),
-                      Text(
-                        l.fmt('editGalleryHelp',
-                            {'n': '${ActivityService.maxPhotos}'}),
-                        style: const TextStyle(
-                            fontSize: 13, color: AppColors.textMuted),
-                      ),
-                      const SizedBox(height: 12),
-                      GridView.count(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 0.8,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: [
-                          for (var i = 0; i < _gallery.length; i++)
-                            GestureDetector(
-                              onTap: () => _removePhoto(i),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Stack(fit: StackFit.expand, children: [
-                                  Image.network(_gallery[i].thumb,
-                                      fit: BoxFit.cover),
-                                  const Positioned(
-                                    right: 6,
-                                    top: 6,
-                                    child: CircleAvatar(
-                                      radius: 13,
-                                      backgroundColor: Colors.black54,
-                                      child: Icon(Icons.close,
-                                          color: Colors.white, size: 16),
-                                    ),
-                                  ),
-                                ]),
-                              ),
-                            ),
-                          if (_gallery.length < ActivityService.maxPhotos)
-                            InkWell(
-                              key: const Key('galleryAdd'),
-                              onTap: _busy ? null : _addPhoto,
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border:
-                                      Border.all(color: AppColors.grigioChiaro),
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(Icons.add_photo_alternate_outlined,
-                                        color: AppColors.rossoGubbio, size: 30),
-                                    const SizedBox(height: 6),
-                                    Text(l.t('editAddPhoto'),
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.bluNotte)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                      ..._photoSection(l, section, _gallery,
+                          ActivityService.maxPhotos, menu: false),
+                      const SizedBox(height: 24),
+                      ..._photoSection(l, menuSection, _menu,
+                          ActivityService.maxMenu, menu: true),
                       const SizedBox(height: 28),
                       SizedBox(
                         height: 52,
@@ -451,6 +407,80 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
         ],
       ),
     );
+  }
+
+  List<Widget> _photoSection(AppLocalizations l, String title,
+      List<GalleryPhoto> photos, int max,
+      {required bool menu}) {
+    return [
+      _title(title),
+      const SizedBox(height: 4),
+      Text(
+        l.fmt('editGalleryHelp', {'n': '$max'}),
+        style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+      ),
+      const SizedBox(height: 12),
+      GridView.count(
+        crossAxisCount: 3,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 0.8,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (var i = 0; i < photos.length; i++)
+            GestureDetector(
+              onTap: () => _removePhoto(i, menu: menu),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Stack(fit: StackFit.expand, children: [
+                  Image.network(photos[i].thumb, fit: BoxFit.cover),
+                  const Positioned(
+                    right: 6,
+                    top: 6,
+                    child: CircleAvatar(
+                      radius: 13,
+                      backgroundColor: Colors.black54,
+                      child: Icon(Icons.close, color: Colors.white, size: 16),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          if (photos.length < max)
+            InkWell(
+              key: Key(menu ? 'menuAdd' : 'galleryAdd'),
+              onTap: _busy ? null : () => _addPhoto(menu: menu),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.grigioChiaro),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                        menu
+                            ? Icons.restaurant_menu_rounded
+                            : Icons.add_photo_alternate_outlined,
+                        color: AppColors.rossoGubbio,
+                        size: 30),
+                    const SizedBox(height: 6),
+                    Text(l.t('editAddPhoto'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.bluNotte)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ];
   }
 
   Widget _title(String t) => Text(

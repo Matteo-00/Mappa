@@ -15,6 +15,8 @@ enum LuogoTipo {
   bagno,
   streetfood,
   bnb,
+  pub,
+  gelateria,
 }
 
 extension LuogoTipoInfo on LuogoTipo {
@@ -51,6 +53,10 @@ extension LuogoTipoInfo on LuogoTipo {
         return Icons.lunch_dining_outlined;
       case LuogoTipo.bnb:
         return Icons.bed_outlined;
+      case LuogoTipo.pub:
+        return Icons.sports_bar_outlined;
+      case LuogoTipo.gelateria:
+        return Icons.icecream_outlined;
     }
   }
 
@@ -77,6 +83,10 @@ extension LuogoTipoInfo on LuogoTipo {
         return const Color(0xFFEF6C00);
       case LuogoTipo.bnb:
         return const Color(0xFF00695C);
+      case LuogoTipo.pub:
+        return const Color(0xFF8D5524);
+      case LuogoTipo.gelateria:
+        return const Color(0xFFE5739D);
     }
   }
 
@@ -103,17 +113,29 @@ extension LuogoTipoInfo on LuogoTipo {
         return BitmapDescriptor.hueOrange;
       case LuogoTipo.bnb:
         return 170; // verde acqua
+      case LuogoTipo.pub:
+        return 30; // ambra, come la birra
+      case LuogoTipo.gelateria:
+        return 330; // rosa
     }
   }
 
-  /// Negozi, impianti sportivi, agriturismi, street food e B&B hanno la
-  /// valutazione.
+  /// Negozi, impianti sportivi, agriturismi, street food, B&B, pub e
+  /// gelaterie hanno la valutazione.
   bool get hasRating =>
       this == LuogoTipo.negozio ||
       this == LuogoTipo.sport ||
       this == LuogoTipo.agriturismo ||
       this == LuogoTipo.streetfood ||
-      this == LuogoTipo.bnb;
+      this == LuogoTipo.bnb ||
+      this == LuogoTipo.pub ||
+      this == LuogoTipo.gelateria;
+
+  /// Locali di "Dove mangiare" (hanno il menu).
+  bool get isFood =>
+      this == LuogoTipo.streetfood ||
+      this == LuogoTipo.pub ||
+      this == LuogoTipo.gelateria;
 
   /// Chiese e musei si collegano ai contenuti di "Storia di Gubbio".
   bool get hasStoria =>
@@ -162,6 +184,9 @@ class LuogoModel {
   final String? linkTitle;
   final String? linkUrl;
 
+  /// Solo parcheggi: quanti posti auto ha (inserito a mano dagli admin).
+  final int? posti;
+
   const LuogoModel({
     required this.id,
     required this.tipo,
@@ -177,6 +202,7 @@ class LuogoModel {
     this.storiaIds = const [],
     this.linkTitle,
     this.linkUrl,
+    this.posti,
   });
 
   factory LuogoModel.fromJson(Map<String, dynamic> json) {
@@ -202,6 +228,7 @@ class LuogoModel {
           const [],
       linkTitle: json['link_titolo'] as String?,
       linkUrl: json['link_url'] as String?,
+      posti: (json['posti'] as num?)?.toInt(),
     );
   }
 
@@ -225,6 +252,7 @@ class LuogoModel {
       if (tipo == LuogoTipo.parcheggio) ...{
         'link_titolo': linkTitle,
         'link_url': linkUrl,
+        'posti': posti,
       },
     };
   }

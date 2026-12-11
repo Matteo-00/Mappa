@@ -48,11 +48,13 @@ class AddPlacePage extends StatefulWidget {
 class _AddPlacePageState extends State<AddPlacePage> {
   final _formKey = GlobalKey<FormState>();
   final _gallery = GalleryEditorController();
+  final _menu = GalleryEditorController(column: 'menu');
   String get _galleryTable =>
       widget.isHotel ? 'hotel' : (widget.isBar ? 'bar' : 'ristoranti');
   String? get _galleryId =>
       widget.editHotel?.id ?? widget.editBar?.id ?? widget.editRestaurant?.id;
-  String get _galleryTitle => widget.isHotel ? 'Listino e foto' : 'Menu e foto';
+  String get _galleryTitle => 'Foto del locale';
+  String get _menuTitle => widget.isHotel ? 'Listino prezzi' : 'Menu';
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _address = TextEditingController();
@@ -242,6 +244,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
       final id = _galleryId;
       if (id != null && ContentService.isRemoteId(id)) {
         await _gallery.saveIfChanged(_galleryTable, id);
+        await _menu.saveIfChanged(_galleryTable, id);
       }
 
       final welcome = savedId != null && ContentService.isRemoteId(savedId)
@@ -296,6 +299,13 @@ class _AddPlacePageState extends State<AddPlacePage> {
               id: _galleryId,
               title: _galleryTitle,
               controller: _gallery,
+            ),
+            const SizedBox(height: 22),
+            GalleryEditorField(
+              table: _galleryTable,
+              id: _galleryId,
+              title: _menuTitle,
+              controller: _menu,
             ),
             const SizedBox(height: 16),
             TextFormField(

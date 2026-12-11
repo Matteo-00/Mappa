@@ -210,6 +210,8 @@ class _LuoghiPageState extends State<LuoghiPage> {
     return PlaceListView(
       showMissingNotice: const {
         LuogoTipo.streetfood,
+        LuogoTipo.pub,
+        LuogoTipo.gelateria,
         LuogoTipo.agriturismo,
         LuogoTipo.bnb,
         LuogoTipo.negozio,

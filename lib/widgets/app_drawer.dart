@@ -141,11 +141,16 @@ class AppDrawer extends StatelessWidget {
                           () => const RestaurantsPage()),
                       _SubItem(Icons.local_cafe_outlined, l10n.barsNav,
                           () => const BarsPage()),
-                      _SubItem(
-                        LuogoTipo.streetfood.icon,
-                        l10n.t(LuogoTipo.streetfood.navKey),
-                        () => const LuoghiPage(tipo: LuogoTipo.streetfood),
-                      ),
+                      for (final t in const [
+                        LuogoTipo.pub,
+                        LuogoTipo.streetfood,
+                        LuogoTipo.gelateria,
+                      ])
+                        _SubItem(
+                          t.icon,
+                          l10n.t(t.navKey),
+                          () => LuoghiPage(tipo: t),
+                        ),
                     ],
                   ),
                   // Dove dormire.

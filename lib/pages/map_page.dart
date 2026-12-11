@@ -52,6 +52,8 @@ class MapKind {
   static const bagno = 'bagno';
   static const streetfood = 'streetfood';
   static const bnb = 'bnb';
+  static const pub = 'pub';
+  static const gelateria = 'gelateria';
 
   /// Tappa di un itinerario (compare solo quando si apre un itinerario).
   static const stop = 'stop';
@@ -79,6 +81,8 @@ class MapKind {
       case bagno:
       case streetfood:
       case bnb:
+      case pub:
+      case gelateria:
         return kind;
       default:
         return 'itin';
@@ -520,6 +524,8 @@ class _MapPageState extends State<MapPage> {
       case MapKind.bagno:
       case MapKind.streetfood:
       case MapKind.bnb:
+      case MapKind.pub:
+      case MapKind.gelateria:
         return _showLuoghi[LuogoTipoInfo.parse(kind)] ?? true;
       default:
         return _showItinerari;
@@ -550,6 +556,8 @@ class _MapPageState extends State<MapPage> {
       case MapKind.bagno:
       case MapKind.streetfood:
       case MapKind.bnb:
+      case MapKind.pub:
+      case MapKind.gelateria:
         final tipo = LuogoTipoInfo.parse(kind);
         if (tipo != null) _showLuoghi[tipo] = value;
         break;
@@ -1138,7 +1146,9 @@ class _MapPageState extends State<MapPage> {
   static const List<String> _allKinds = [
     MapKind.restaurant,
     MapKind.bar,
+    MapKind.pub,
     MapKind.streetfood,
+    MapKind.gelateria,
     MapKind.hotel,
     MapKind.agriturismo,
     MapKind.bnb,
@@ -1221,7 +1231,13 @@ class _MapPageState extends State<MapPage> {
   void _openFilters() {
     final groups = <(String, IconData, List<String>)>[
       (_l.t('mapGroupEat'), Icons.restaurant_menu,
-          [MapKind.restaurant, MapKind.bar, MapKind.streetfood]),
+          [
+            MapKind.restaurant,
+            MapKind.bar,
+            MapKind.pub,
+            MapKind.streetfood,
+            MapKind.gelateria,
+          ]),
       (_l.t('mapGroupSleep'), Icons.hotel_outlined,
           [MapKind.hotel, MapKind.agriturismo, MapKind.bnb]),
       (_l.t('mapGroupVisit'), Icons.account_balance_outlined,

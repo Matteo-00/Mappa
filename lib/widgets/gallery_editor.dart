@@ -10,6 +10,11 @@ import 'error_snack.dart';
 /// botteghe, sport). Si aggiungono (fino a [ActivityService.maxPhotos]) e
 /// si tolgono; il modulo le salva con [GalleryEditorController.saveIfChanged].
 class GalleryEditorController {
+  /// Colonna della scheda: 'galleria' (foto del locale) o 'menu'.
+  final String column;
+  GalleryEditorController({this.column = 'galleria'});
+
+  int get max => column == 'menu' ? ActivityService.maxMenu : ActivityService.maxPhotos;
   List<GalleryPhoto> photos = [];
   bool _loaded = false;
   bool _changed = false;
@@ -20,7 +25,7 @@ class GalleryEditorController {
   Future<void> saveIfChanged(String table, String id) async {
     if (!changed) return;
     await ActivityService.adminSave(table, id, {
-      'galleria': photos.map((p) => p.toJson()).toList(),
+      column: photos.map((p) => p.toJson()).toList(),
     });
     ActivityService.invalidate(table, id);
   }
@@ -70,14 +75,14 @@ class _GalleryEditorFieldState extends State<GalleryEditorField> {
     final st = await ActivityService.load(widget.table, id);
     if (!mounted) return;
     setState(() {
-      _c.photos = [...st.gallery];
+      _c.photos = [...(_c.column == 'menu' ? st.menu : st.gallery)];
       _c._loaded = st.row != null;
       _loading = false;
     });
   }
 
   Future<void> _add() async {
-    if (_c.photos.length >= ActivityService.maxPhotos) return;
+    if (_c.photos.length >= _c.max) return;
     final file = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       imageQuality: 78,
@@ -160,7 +165,7 @@ class _GalleryEditorFieldState extends State<GalleryEditorField> {
         header,
         const SizedBox(height: 4),
         Text(
-          'Massimo ${ActivityService.maxPhotos} foto. Tocca una foto per toglierla.',
+          'Massimo ${_c.max} foto. Tocca una foto per toglierla.',
           style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
         ),
         const SizedBox(height: 10),
@@ -191,7 +196,7 @@ class _GalleryEditorFieldState extends State<GalleryEditorField> {
                   ]),
                 ),
               ),
-            if (_c.photos.length < ActivityService.maxPhotos)
+            if (_c.photos.length < _c.max)
               InkWell(
                 onTap: _uploading ? null : _add,
                 borderRadius: BorderRadius.circular(12),

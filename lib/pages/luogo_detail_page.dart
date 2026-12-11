@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/luogo_model.dart';
+import 'package:provider/provider.dart';
+
+import '../l10n/app_localizations.dart';
 import '../models/restaurant_model.dart';
+import '../services/language_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/storia_links_section.dart';
 import 'restaurant_detail_page.dart';
@@ -24,7 +28,15 @@ class LuogoDetailPage extends StatelessWidget {
       extraSection: luogo.tipo.hasStoria
           ? StoriaLinksSection(storiaIds: luogo.storiaIds)
           : luogo.tipo == LuogoTipo.parcheggio
-              ? _ParcheggioLink(title: luogo.linkTitle, url: luogo.linkUrl)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (luogo.posti != null && luogo.posti! > 0)
+                      _PostiAuto(posti: luogo.posti!),
+                    _ParcheggioLink(
+                        title: luogo.linkTitle, url: luogo.linkUrl),
+                  ],
+                )
               : null,
       restaurant: RestaurantModel(
         id: luogo.id,
@@ -37,6 +49,48 @@ class LuogoDetailPage extends StatelessWidget {
         website: luogo.website,
         cuisineTypes: luogo.tags,
         rating: luogo.rating,
+      ),
+    );
+  }
+}
+
+/// Capienza del parcheggio ("120 posti auto"), inserita dagli admin.
+class _PostiAuto extends StatelessWidget {
+  final int posti;
+  const _PostiAuto({required this.posti});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(
+        context.watch<LanguageService>().currentLanguageCode);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.grigioChiaro),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.directions_car_filled_outlined,
+                color: AppColors.rossoGubbio, size: 22),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                l.fmt(posti == 1 ? 'parkingSpaces1' : 'parkingSpaces',
+                    {'n': '$posti'}),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.bluNotte,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -39,6 +39,12 @@ class EventModel {
   /// pubblicazione. Colonna `tipo` = 'notizia'.
   final bool isNews;
 
+  /// Evento proposto da un locale dell'app: tabella ('ristoranti', 'bar',
+  /// 'hotel', 'luoghi'), id e nome del locale che lo organizza.
+  final String? organizerType;
+  final String? organizerId;
+  final String? organizerName;
+
   const EventModel({
     required this.id,
     required this.time,
@@ -57,7 +63,14 @@ class EventModel {
     this.sourceUrl,
     this.datesToVerify = false,
     this.isNews = false,
+    this.organizerType,
+    this.organizerId,
+    this.organizerName,
   });
+
+  /// Organizzato da un locale presente nell'app.
+  bool get hasOrganizer =>
+      (organizerType ?? '').isNotEmpty && (organizerId ?? '').isNotEmpty;
 
   /// Evento importato dal sito del Comune di Gubbio.
   bool get isFromComune => source == 'comune_gubbio';
@@ -95,6 +108,9 @@ class EventModel {
       sourceUrl: json['fonte_url'] as String?,
       datesToVerify: json['date_da_verificare'] == true,
       isNews: json['tipo'] == 'notizia',
+      organizerType: json['entity_type'] as String?,
+      organizerId: json['entity_id']?.toString(),
+      organizerName: json['entity_nome'] as String?,
     );
   }
 

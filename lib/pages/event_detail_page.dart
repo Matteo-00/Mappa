@@ -1,4 +1,5 @@
 import '../widgets/distance_label.dart';
+import '../widgets/event_organizer.dart';
 import '../widgets/full_photo.dart';
 import '../widgets/error_snack.dart';
 import 'package:flutter/material.dart';
@@ -87,6 +88,17 @@ class EventDetailPage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 24),
+
+                        // Locale che organizza l'evento (eventi proposti dai
+                        // titolari): si tocca per aprire la sua scheda.
+                        if (event.hasOrganizer) ...[
+                          EventOrganizerTile(
+                            table: event.organizerType!,
+                            id: event.organizerId!,
+                            name: event.organizerName ?? '',
+                          ),
+                          const SizedBox(height: 24),
+                        ],
 
                         // Descrizione completa
                         _buildDescriptionSection(l10n),

@@ -34,15 +34,12 @@ class AddLuogoPage extends StatefulWidget {
 class _AddLuogoPageState extends State<AddLuogoPage> {
   final _formKey = GlobalKey<FormState>();
   final _gallery = GalleryEditorController();
+  final _menu = GalleryEditorController(column: 'menu');
   static const _galleryTable = 'luoghi';
   String? get _galleryId => widget.editLuogo?.id;
   bool get _hasGallery => ActivityService.tableFor(widget.tipo.db) != null;
-  String get _galleryTitle =>
-      switch (widget.tipo) {
-        LuogoTipo.agriturismo || LuogoTipo.bnb => 'Listino e foto',
-        LuogoTipo.streetfood => 'Menu e foto',
-        _ => 'Galleria',
-      };
+  String get _galleryTitle => 'Foto del locale';
+  String get _menuTitle => widget.tipo.isFood ? 'Menu' : 'Listino prezzi';
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _address = TextEditingController();
@@ -51,6 +48,7 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
   final _website = TextEditingController();
   final _linkTitle = TextEditingController();
   final _linkUrl = TextEditingController();
+  final _posti = TextEditingController();
   final _tags = TextEditingController();
   final _lat = TextEditingController(text: '43.3519');
   final _lng = TextEditingController(text: '12.5773');
@@ -90,12 +88,16 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
         return 'Street food';
       case LuogoTipo.bnb:
         return 'B&B';
+      case LuogoTipo.pub:
+        return 'Pub';
+      case LuogoTipo.gelateria:
+        return 'Gelateria';
     }
   }
 
   /// "Chiesa aggiunta!" / "Museo aggiunto!"...
   String get _doneMessage {
-    final fem = _tipo == LuogoTipo.chiesa;
+    final fem = _tipo == LuogoTipo.chiesa || _tipo == LuogoTipo.gelateria;
     final suffix = fem ? 'a' : 'o';
     return _isEditing
         ? '$_kindLabel aggiornat$suffix!'
@@ -114,6 +116,7 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
       _website.text = l.website ?? '';
       _linkTitle.text = l.linkTitle ?? '';
       _linkUrl.text = l.linkUrl ?? '';
+      _posti.text = l.posti?.toString() ?? '';
       _tags.text = l.tags.join(', ');
       _lat.text = l.coordinates.latitude.toString();
       _lng.text = l.coordinates.longitude.toString();
@@ -133,6 +136,7 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
     _welcome.dispose();
     _website.dispose();
     _linkTitle.dispose();
+    _posti.dispose();
     _linkUrl.dispose();
     _tags.dispose();
     _lat.dispose();
@@ -258,6 +262,9 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
             _tipo == LuogoTipo.parcheggio && _linkUrl.text.trim().isNotEmpty
                 ? _linkUrl.text.trim()
                 : null,
+        posti: _tipo == LuogoTipo.parcheggio
+            ? int.tryParse(_posti.text.trim())
+            : null,
       );
 
       String? savedId = _galleryId;
@@ -271,6 +278,7 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
       final id = _galleryId;
       if (_hasGallery && id != null && ContentService.isRemoteId(id)) {
         await _gallery.saveIfChanged(_galleryTable, id);
+        await _menu.saveIfChanged(_galleryTable, id);
       }
 
       final welcome = _hasGallery &&
@@ -325,6 +333,13 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
               title: _galleryTitle,
               controller: _gallery,
             ),
+            const SizedBox(height: 22),
+            GalleryEditorField(
+              table: _galleryTable,
+              id: _galleryId,
+              title: _menuTitle,
+              controller: _menu,
+            ),
             ],
             const SizedBox(height: 16),
             TextFormField(
@@ -375,6 +390,23 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
               ],
             ],
             if (_tipo == LuogoTipo.parcheggio) ...[
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _posti,
+                keyboardType: TextInputType.number,
+                decoration: adminInputDecoration(
+                  'Posti auto (facoltativo)',
+                  icon: Icons.directions_car_filled_outlined,
+                ),
+                validator: (v) {
+                  final t = (v ?? '').trim();
+                  if (t.isEmpty) return null;
+                  final n = int.tryParse(t);
+                  return n == null || n < 0 || n > 100000
+                      ? 'Scrivi solo il numero dei posti'
+                      : null;
+                },
+              ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _linkTitle,

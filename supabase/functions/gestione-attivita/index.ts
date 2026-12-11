@@ -3,17 +3,22 @@
 // "Gestisci questa attività": i titolari di ristoranti, bar, hotel,
 // agriturismi, botteghe e strutture sportive chiedono di gestire la loro
 // scheda; gli admin approvano (sempre a mano); poi il titolare propone
-// modifiche, che restano in revisione e si pubblicano da sole dopo 2 giorni
+// modifiche, che restano in revisione e si pubblicano da sole dopo 3 giorni
 // se nessun admin decide prima.
 //
 // Azioni (campo "azione" del corpo JSON):
 //   Utente collegato
 //     richiedi          { entity_type, entity_id, nome, telefono, messaggio }
 //     proponi           { entity_type, entity_id, dati }
+//     proponi_evento    { entity_type, entity_id, titolo, descrizione, luogo,
+//                         latitudine, longitudine, data_inizio, data_fine,
+//                         image_url }  solo titolari approvati; l'evento resta
+//                         in revisione e si pubblica da solo dopo 3 giorni
 //   Admin
 //     decidi_richiesta  { id, approva: true|false, motivo? }
 //     revoca            { id }
 //     decidi_modifica   { id, approva: true|false, motivo? }
+//     decidi_evento     { id, approva: true|false, motivo? }
 //     invita            { ids: [...] }  invito alle strutture della pagina
 //                       visitgubbio.eu/reports (tabella inviti_strutture);
 //                       massimo LIMITE_INVITI_GIORNO al giorno
@@ -37,12 +42,13 @@ import { importPKCS8, SignJWT } from "npm:jose@5.9.6";
 
 const TABLES = ["ristoranti", "bar", "hotel", "luoghi"];
 // Tra i "luoghi" si possono gestire solo questi tipi.
-const LUOGHI_GESTIBILI = ["agriturismo", "negozio", "sport", "streetfood", "bnb"];
+const LUOGHI_GESTIBILI = ["agriturismo", "negozio", "sport", "streetfood", "bnb", "pub", "gelateria"];
 // Campi che il titolare può cambiare (posizione, categoria, voto della
 // redazione e collegamenti restano agli admin).
-const CAMPI = ["nome", "descrizione", "indirizzo", "telefono", "sito_web", "tags", "image_url", "galleria"];
-const MAX_FOTO = 6;
-const ORE_REVISIONE = 48;
+const CAMPI = ["nome", "descrizione", "indirizzo", "telefono", "sito_web", "tags", "image_url", "galleria", "menu"];
+const MAX_FOTO = 6; // foto del locale
+const MAX_MENU = 6; // foto di menu / listino prezzi
+const ORE_REVISIONE = 72; // 3 giorni, per modifiche ed eventi
 const FROM = "Visit Gubbio <noreply@visitgubbio.eu>";
 // Dove arrivano gli avvisi per gli admin (nuove richieste di gestione).
 const ADMIN_EMAIL = "info@visitgubbio.eu";
@@ -103,16 +109,28 @@ const MAILS: Record<string, Record<Lang, [string, string]>> = {
     fr: ["Modifications publiées : {n}", "Les modifications de la fiche de {n} ont été approuvées et sont maintenant visibles par tous dans l'application."],
   },
   modifica_auto: {
-    it: ["Modifiche pubblicate: {n}", "Sono passati 2 giorni dall'invio: le modifiche alla scheda di {n} sono state pubblicate e ora sono visibili a tutti nell'app."],
-    en: ["Changes published: {n}", "2 days have passed since you sent them: the changes to the page of {n} have been published and are now visible to everyone in the app."],
-    de: ["Änderungen veröffentlicht: {n}", "Seit dem Senden sind 2 Tage vergangen: Die Änderungen an der Seite von {n} wurden veröffentlicht und sind jetzt für alle sichtbar."],
-    fr: ["Modifications publiées : {n}", "2 jours se sont écoulés depuis l'envoi : les modifications de la fiche de {n} ont été publiées et sont maintenant visibles par tous."],
+    it: ["Modifiche pubblicate: {n}", "Sono passati 3 giorni dall'invio: le modifiche alla scheda di {n} sono state pubblicate e ora sono visibili a tutti nell'app."],
+    en: ["Changes published: {n}", "3 days have passed since you sent them: the changes to the page of {n} have been published and are now visible to everyone in the app."],
+    de: ["Änderungen veröffentlicht: {n}", "Seit dem Senden sind 3 Tage vergangen: Die Änderungen an der Seite von {n} wurden veröffentlicht und sind jetzt für alle sichtbar."],
+    fr: ["Modifications publiées : {n}", "3 jours se sont écoulés depuis l'envoi : les modifications de la fiche de {n} ont été publiées et sont maintenant visibles par tous."],
   },
   modifica_no: {
     it: ["Modifiche non pubblicate: {n}", "Le ultime modifiche alla scheda di {n} non sono state approvate.{m} Puoi correggerle e inviarle di nuovo dall'app."],
     en: ["Changes not published: {n}", "The latest changes to the page of {n} were not approved.{m} You can correct them and send them again from the app."],
     de: ["Änderungen nicht veröffentlicht: {n}", "Die letzten Änderungen an der Seite von {n} wurden nicht angenommen.{m} Du kannst sie in der App korrigieren und erneut senden."],
     fr: ["Modifications non publiées : {n}", "Les dernières modifications de la fiche de {n} n'ont pas été approuvées.{m} Vous pouvez les corriger et les renvoyer depuis l'application."],
+  },
+  evento_ok: {
+    it: ["Evento pubblicato: {n}", "Il tuo evento {n} è stato pubblicato ed è ora visibile a tutti nella sezione Eventi dell'app."],
+    en: ["Event published: {n}", "Your event {n} has been published and is now visible to everyone in the Events section of the app."],
+    de: ["Veranstaltung veröffentlicht: {n}", "Deine Veranstaltung {n} wurde veröffentlicht und ist jetzt für alle im Bereich Veranstaltungen der App sichtbar."],
+    fr: ["Événement publié : {n}", "Votre événement {n} a été publié et il est maintenant visible par tous dans la section Événements de l'application."],
+  },
+  evento_no: {
+    it: ["Evento non pubblicato: {n}", "Non abbiamo potuto pubblicare il tuo evento {n}.{m} Puoi correggerlo e inviarlo di nuovo dall'app."],
+    en: ["Event not published: {n}", "We could not publish your event {n}.{m} You can correct it and send it again from the app."],
+    de: ["Veranstaltung nicht veröffentlicht: {n}", "Wir konnten deine Veranstaltung {n} nicht veröffentlichen.{m} Du kannst sie in der App korrigieren und erneut senden."],
+    fr: ["Événement non publié : {n}", "Nous n'avons pas pu publier votre événement {n}.{m} Vous pouvez le corriger et le renvoyer depuis l'application."],
   },
 };
 const MOTIVO: Record<Lang, string> = { it: "Motivo", en: "Reason", de: "Grund", fr: "Motif" };
@@ -155,6 +173,9 @@ function tuoLocale(table: string, tipo: unknown) {
   if (table === "hotel") return "la tua struttura";
   switch (String(tipo)) {
     case "agriturismo": return "il tuo agriturismo";
+    case "pub": return "il tuo pub";
+    case "gelateria": return "la tua gelateria";
+    case "streetfood": return "il tuo locale";
     case "bnb": return "il tuo B&B";
     case "negozio": return "la tua bottega";
     case "sport": return "il tuo impianto sportivo";
@@ -287,6 +308,15 @@ function cleanDati(raw: Record<string, unknown>, supabaseUrl: string) {
       return { url: o.url, thumb: o.thumb || o.url };
     });
   }
+  if ("menu" in raw) {
+    const list = Array.isArray(raw.menu) ? raw.menu : [];
+    if (list.length > MAX_MENU) throw new HttpError(400, `Massimo ${MAX_MENU} foto del menu`);
+    out.menu = list.map((f) => {
+      const o = f as Record<string, unknown>;
+      if (!ours(o?.url) || (o.thumb && !ours(o.thumb))) throw new HttpError(400, "Foto non valida");
+      return { url: o.url, thumb: o.thumb || o.url };
+    });
+  }
   return out;
 }
 
@@ -320,6 +350,38 @@ async function applyEdit(
     await mailUtente(db, String(edit.user_id), u.email, stato === "pubblicata_auto" ? "modifica_auto" : "modifica_ok",
       String(dati.nome ?? edit.entity_nome ?? ""));
   }
+}
+
+// Pubblica un evento proposto da un titolare: diventa un normale evento
+// (tabella eventi) con il collegamento all'attività che lo organizza.
+async function applyEvent(
+  db: SupabaseClient, supabaseUrl: string, serviceKey: string,
+  ev: Record<string, unknown>, stato: string,
+) {
+  const { data: nuovo, error } = await db.from("eventi").insert({
+    titolo: ev.titolo, descrizione: ev.descrizione, luogo: ev.luogo,
+    latitudine: ev.latitudine ?? 43.3519, longitudine: ev.longitudine ?? 12.5773,
+    image_url: ev.image_url, data_inizio: ev.data_inizio, data_fine: ev.data_fine,
+    stato: "pubblicato", fonte: "attivita",
+    entity_type: ev.entity_type, entity_id: ev.entity_id, entity_nome: ev.entity_nome,
+  }).select("id").single();
+  if (error) throw error;
+  await db.from("eventi_proposte")
+    .update({ stato, evento_id: nuovo.id, deciso_at: new Date().toISOString() }).eq("id", ev.id);
+  await translate(supabaseUrl, serviceKey, "eventi", String(nuovo.id));
+  const { data: u } = await db.from("utenti").select("email").eq("id", ev.user_id).maybeSingle();
+  if (u?.email) await mailUtente(db, String(ev.user_id), u.email, "evento_ok", String(ev.titolo ?? ""));
+}
+
+async function mailAdminEvento(db: SupabaseClient, ev: Record<string, unknown>) {
+  const { data } = await db.from("utenti").select("email").eq("ruolo", "admin");
+  const to = [...new Set([ADMIN_EMAIL, ...(data ?? []).map((u) => u.email as string)])];
+  const quando = (v: unknown) => new Date(String(v)).toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" });
+  const body = `<strong>${esc(String(ev.entity_nome))}</strong> propone un nuovo evento.<br><br>
+<strong>${esc(String(ev.titolo))}</strong><br>${esc(quando(ev.data_inizio))} → ${esc(quando(ev.data_fine))}<br>${esc(String(ev.luogo))}<br><br>
+${esc(String(ev.descrizione)).replaceAll("\n", "<br>")}<br><br>
+Se nessuno decide entro 3 giorni verrà pubblicato in automatico. Apri l'app con un account admin e tocca l'icona delle segnalazioni nella home, scheda «Eventi».`;
+  await sendMail(to, `Nuovo evento da approvare: ${ev.titolo}`, layout("Nuovo evento proposto", body));
 }
 
 // ------------------------------------------------------------------ main
@@ -638,7 +700,29 @@ Deno.serve(async (req) => {
           console.error("pubblica_scadute", e.id, err);
         }
       }
-      return json({ pubblicate });
+      // Eventi proposti dai titolari, scaduti i 3 giorni.
+      let eventi = 0;
+      const { data: evScaduti } = await db.from("eventi_proposte").select("*")
+        .eq("stato", "in_revisione").lt("created_at", limite);
+      for (const ev of evScaduti ?? []) {
+        const { data: g } = await db.from("gestioni_attivita").select("id")
+          .eq("entity_type", ev.entity_type).eq("entity_id", ev.entity_id)
+          .eq("user_id", ev.user_id).eq("stato", "approvata").maybeSingle();
+        if (!g || new Date(ev.data_fine) < new Date()) {
+          await db.from("eventi_proposte").update({
+            stato: "rifiutata", deciso_at: new Date().toISOString(),
+            motivo: !g ? "Gestione non più attiva" : "Evento già concluso",
+          }).eq("id", ev.id);
+          continue;
+        }
+        try {
+          await applyEvent(db, supabaseUrl, serviceKey, ev, "pubblicata_auto");
+          eventi++;
+        } catch (err) {
+          console.error("pubblica_scadute evento", ev.id, err);
+        }
+      }
+      return json({ pubblicate, eventi });
     }
 
     // -------------------------------------------- utente collegato
@@ -700,6 +784,46 @@ Deno.serve(async (req) => {
         user_id: user.id, dati, precedenti,
       });
       if (error) throw error;
+      return json({ ok: true });
+    }
+
+    if (azione === "proponi_evento") {
+      const table = String(body.entity_type);
+      const id = String(body.entity_id);
+      const ent = await loadEntity(db, table, id);
+      const { data: g } = await db.from("gestioni_attivita").select("id")
+        .eq("entity_type", table).eq("entity_id", id).eq("user_id", user.id)
+        .eq("stato", "approvata").maybeSingle();
+      if (!g) throw new HttpError(403, "Non gestisci questa attività");
+      const titolo = s(body.titolo, 140);
+      const descrizione = s(body.descrizione, 4000);
+      const luogo = s(body.luogo, 200) || String(ent.nome ?? "");
+      if (titolo.length < 3) throw new HttpError(400, "Il titolo è troppo corto");
+      if (descrizione.length < 20) throw new HttpError(400, "La descrizione è troppo corta");
+      const inizio = new Date(String(body.data_inizio));
+      const fine = new Date(String(body.data_fine));
+      if (isNaN(inizio.getTime()) || isNaN(fine.getTime())) throw new HttpError(400, "Date non valide");
+      if (fine <= inizio) throw new HttpError(400, "La fine deve essere dopo l'inizio");
+      if (fine < new Date()) throw new HttpError(400, "L'evento è già concluso");
+      if (fine.getTime() - inizio.getTime() > 120 * 86400000) throw new HttpError(400, "L'evento può durare al massimo 120 giorni");
+      const img = body.image_url;
+      if (typeof img !== "string" || !img.startsWith(`${supabaseUrl}/storage/v1/object/public/immagini/`)) {
+        throw new HttpError(400, "Aggiungi una foto dell'evento");
+      }
+      const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : null);
+      // Al massimo 5 eventi in revisione per attività.
+      const { count } = await db.from("eventi_proposte").select("id", { count: "exact", head: true })
+        .eq("entity_type", table).eq("entity_id", id).eq("stato", "in_revisione");
+      if ((count ?? 0) >= 5) throw new HttpError(429, "Hai già 5 eventi in attesa di approvazione");
+      const row = {
+        entity_type: table, entity_id: id, entity_nome: String(ent.nome ?? ""), user_id: user.id,
+        titolo, descrizione, luogo,
+        latitudine: num(body.latitudine) ?? num(ent.latitudine), longitudine: num(body.longitudine) ?? num(ent.longitudine),
+        data_inizio: inizio.toISOString(), data_fine: fine.toISOString(), image_url: img,
+      };
+      const { error } = await db.from("eventi_proposte").insert(row);
+      if (error) throw error;
+      try { await mailAdminEvento(db, row); } catch (e) { console.error("mail evento", e); }
       return json({ ok: true });
     }
 
@@ -854,6 +978,20 @@ Deno.serve(async (req) => {
         await db.from("modifiche_attivita").update({ stato: "rifiutata", motivo, deciso_at: now }).eq("id", e.id);
         const { data: u } = await db.from("utenti").select("email").eq("id", e.user_id).maybeSingle();
         if (u?.email) await mailUtente(db, e.user_id, u.email, "modifica_no", e.entity_nome ?? "", motivo);
+      }
+      return json({ ok: true });
+    }
+
+    if (azione === "decidi_evento") {
+      const { data: ev } = await db.from("eventi_proposte").select("*").eq("id", body.id).maybeSingle();
+      if (!ev || ev.stato !== "in_revisione") throw new HttpError(404, "Evento non trovato o già deciso");
+      if (body.approva === true) {
+        await applyEvent(db, supabaseUrl, serviceKey, ev, "approvata");
+      } else {
+        const motivo = s(body.motivo, 500) || null;
+        await db.from("eventi_proposte").update({ stato: "rifiutata", motivo, deciso_at: now }).eq("id", ev.id);
+        const { data: u } = await db.from("utenti").select("email").eq("id", ev.user_id).maybeSingle();
+        if (u?.email) await mailUtente(db, ev.user_id, u.email, "evento_no", ev.titolo ?? "", motivo);
       }
       return json({ ok: true });
     }

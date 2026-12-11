@@ -19,6 +19,7 @@ class _ActivityRequestsPageState extends State<ActivityRequestsPage> {
   List<ActivityClaim> _claims = [];
   List<ActivityEdit> _edits = [];
   List<ActivityClaim> _owners = [];
+  List<EventProposal> _events = [];
   bool _loading = true;
   String? _error;
 
@@ -37,7 +38,8 @@ class _ActivityRequestsPageState extends State<ActivityRequestsPage> {
     'sito_web': 'Sito web',
     'tags': 'Etichette',
     'image_url': 'Foto principale',
-    'galleria': 'Foto (menu / listino / galleria)',
+    'galleria': 'Foto del locale',
+    'menu': 'Menu / listino prezzi',
   };
 
   @override
@@ -56,12 +58,14 @@ class _ActivityRequestsPageState extends State<ActivityRequestsPage> {
         ActivityService.fetchClaims(),
         ActivityService.fetchPendingEdits(),
         ActivityService.fetchClaims(pendingOnly: false),
+        ActivityService.fetchPendingEvents(),
       ]);
       if (!mounted) return;
       setState(() {
         _claims = r[0] as List<ActivityClaim>;
         _edits = r[1] as List<ActivityEdit>;
         _owners = r[2] as List<ActivityClaim>;
+        _events = r[3] as List<EventProposal>;
         _loading = false;
       });
     } catch (e) {
@@ -123,7 +127,7 @@ class _ActivityRequestsPageState extends State<ActivityRequestsPage> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         backgroundColor: AppColors.avorio,
         appBar: AppBar(
@@ -133,9 +137,12 @@ class _ActivityRequestsPageState extends State<ActivityRequestsPage> {
             labelColor: AppColors.rossoGubbio,
             indicatorColor: AppColors.rossoGubbio,
             unselectedLabelColor: AppColors.textMuted,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Richieste (${_claims.length})'),
               Tab(text: 'Modifiche (${_edits.length})'),
+              Tab(text: 'Eventi (${_events.length})'),
               Tab(text: 'Gestori (${_owners.length})'),
             ],
           ),
@@ -154,6 +161,8 @@ class _ActivityRequestsPageState extends State<ActivityRequestsPage> {
                         'Nessuna richiesta da controllare.'),
                     _list(_edits.map(_editCard).toList(),
                         'Nessuna modifica da controllare.'),
+                    _list(_events.map(_eventCard).toList(),
+                        'Nessun evento da controllare.'),
                     _list(_owners.map(_ownerCard).toList(),
                         'Nessuna attività è gestita dai titolari.'),
                   ]),
@@ -316,9 +325,64 @@ class _ActivityRequestsPageState extends State<ActivityRequestsPage> {
     ]);
   }
 
+  Widget _eventCard(EventProposal e) {
+    final left = e.autoPublishAt.difference(DateTime.now());
+    final auto = left.isNegative
+        ? 'Si pubblica da solo alla prossima ora'
+        : 'Si pubblica da solo tra ${left.inHours} ore (${_date(e.autoPublishAt)})';
+    String when(DateTime d) =>
+        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} '
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    return _card([
+      _head(e.entityType, e.entityName, e.createdAt),
+      const SizedBox(height: 4),
+      Text(auto,
+          style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+      const SizedBox(height: 12),
+      if ((e.imageUrl ?? '').isNotEmpty)
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(e.imageUrl!,
+              height: 170, width: double.infinity, fit: BoxFit.cover),
+        ),
+      const SizedBox(height: 10),
+      Text(e.title,
+          style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: AppColors.bluNotte)),
+      const SizedBox(height: 6),
+      _info(Icons.schedule_rounded, '${when(e.start)} → ${when(e.end)}'),
+      _info(Icons.place_outlined, e.place),
+      const SizedBox(height: 8),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.avorio,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(e.description,
+            style: const TextStyle(fontSize: 14, height: 1.45)),
+      ),
+      const SizedBox(height: 12),
+      _actions(
+        () => _run(() => ActivityService.decideEvent(e.id, true),
+            'Evento pubblicato'),
+        () async {
+          final reason = await _askReason('Rifiutare l\'evento?');
+          if (reason == null) return;
+          _run(() => ActivityService.decideEvent(e.id, false, reason: reason),
+              'Evento rifiutato');
+        },
+        approve: 'Pubblica',
+      ),
+    ]);
+  }
+
   Widget _diff(String key, dynamic before, dynamic after) {
     Widget value(dynamic v, Color color) {
-      if (key == 'galleria') {
+      if (key == 'galleria' || key == 'menu') {
         final photos = ActivityService.parseGallery(v);
         if (photos.isEmpty) return Text('—', style: TextStyle(color: color));
         return Wrap(spacing: 6, runSpacing: 6, children: [

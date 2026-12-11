@@ -280,12 +280,18 @@ class RestaurantDetailPage extends StatelessWidget {
 
                   if (extraSection != null) extraSection!,
 
-                  // "Menu e foto" / "Listino e foto" / "Galleria"
-                  if (ContentService.isRemoteId(restaurant.id))
+                  // "Foto" e "Menu" / "Listino prezzi"
+                  if (ContentService.isRemoteId(restaurant.id)) ...[
                     ActivityGallerySection(
                       mapKind: mapKind,
                       id: restaurant.id,
                     ),
+                    ActivityGallerySection(
+                      mapKind: mapKind,
+                      id: restaurant.id,
+                      menu: true,
+                    ),
+                  ],
 
                   if (restaurant.phoneNumber != null ||
                       restaurant.website != null) ...[
@@ -308,6 +314,12 @@ class RestaurantDetailPage extends StatelessWidget {
                         Icons.phone,
                         restaurant.phoneNumber!,
                         () => _makePhoneCall(restaurant.phoneNumber!),
+                      ),
+                    if (restaurant.phoneNumber != null)
+                      _buildContactRow(
+                        Icons.chat_outlined,
+                        l10n.t('contactWhatsapp'),
+                        () => _openWhatsapp(restaurant.phoneNumber!),
                       ),
                     if (restaurant.website != null)
                       _buildContactRow(
@@ -384,7 +396,9 @@ class RestaurantDetailPage extends StatelessWidget {
             mapKind == MapKind.sport ||
             mapKind == MapKind.agriturismo ||
             mapKind == MapKind.streetfood ||
-            mapKind == MapKind.bnb)
+            mapKind == MapKind.bnb ||
+            mapKind == MapKind.pub ||
+            mapKind == MapKind.gelateria)
       ? RatingKind.stelle
       : RatingKind.crescia;
 
@@ -482,6 +496,8 @@ class RestaurantDetailPage extends StatelessWidget {
     final actions = <(IconData, String, VoidCallback)>[
       if (phone.isNotEmpty)
         (Icons.call_outlined, l.t('actCall'), () => _makePhoneCall(phone)),
+      if (phone.isNotEmpty)
+        (Icons.chat_outlined, 'WhatsApp', () => _openWhatsapp(phone)),
       (Icons.directions_outlined, l.t('actDirections'), _openWalkingDirections),
       (
         Icons.map_outlined,
@@ -511,26 +527,33 @@ class RestaurantDetailPage extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                 child: Column(
                   children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: AppColors.avorio,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: AppColors.grigioChiaro),
-                      ),
-                      child: Icon(icon, color: AppColors.rossoGubbio),
+                    // Fino a 6 pulsanti: su schermi stretti si rimpiccioliscono.
+                    LayoutBuilder(
+                      builder: (context, c) {
+                        final size = c.maxWidth < 56 ? c.maxWidth - 4 : 52.0;
+                        return Container(
+                          width: size,
+                          height: size,
+                          decoration: BoxDecoration(
+                            color: AppColors.avorio,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: AppColors.grigioChiaro),
+                          ),
+                          child: Icon(icon, color: AppColors.rossoGubbio),
+                        );
+                      },
                     ),
                     const SizedBox(height: 6),
                     Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
+                      style: TextStyle(
+                        fontSize: actions.length > 5 ? 11 : 12,
                         fontWeight: FontWeight.w600,
                         color: AppColors.bluNotte,
                       ),
@@ -567,6 +590,21 @@ class RestaurantDetailPage extends StatelessWidget {
     if (await canLaunchUrl(Uri.parse(url))) {
       await launchUrl(Uri.parse(url));
     }
+  }
+
+  /// Apre WhatsApp con la chat di quel numero, pronta per scrivere.
+  /// I numeri senza prefisso si considerano italiani (+39).
+  void _openWhatsapp(String phoneNumber) async {
+    var n = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (n.startsWith('+')) {
+      n = n.substring(1);
+    } else if (n.startsWith('00')) {
+      n = n.substring(2);
+    } else {
+      n = '39$n';
+    }
+    await launchUrl(Uri.parse('https://wa.me/$n'),
+        mode: LaunchMode.externalApplication);
   }
 
   void _openWebsite(String website) async {

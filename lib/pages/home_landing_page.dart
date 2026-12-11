@@ -761,7 +761,9 @@ class _HomeLandingPageState extends State<HomeLandingPage> with RouteAware {
         const Color(0xFF6D4C41),
         _openBars,
       ),
+      luogo(LuogoTipo.pub),
       luogo(LuogoTipo.streetfood),
+      luogo(LuogoTipo.gelateria),
       (
         Icons.hotel_outlined,
         _l10n.hotelsNav,
