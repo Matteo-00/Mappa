@@ -139,12 +139,29 @@ class AppDrawer extends StatelessWidget {
                     items: [
                       _SubItem(Icons.restaurant_menu, l10n.restaurantsNav,
                           () => const RestaurantsPage()),
-                      _SubItem(Icons.local_cafe_outlined, l10n.barsNav,
-                          () => const BarsPage()),
                       for (final t in const [
                         LuogoTipo.pub,
                         LuogoTipo.streetfood,
                         LuogoTipo.gelateria,
+                      ])
+                        _SubItem(
+                          t.icon,
+                          l10n.t(t.navKey),
+                          () => LuoghiPage(tipo: t),
+                        ),
+                    ],
+                  ),
+                  // Dove bere: i pub stanno sia qui sia in "Dove mangiare".
+                  _menuGroup(
+                    context,
+                    icon: Icons.local_bar_outlined,
+                    title: l10n.t('menuWhereDrink'),
+                    items: [
+                      _SubItem(Icons.local_cafe_outlined, l10n.barsNav,
+                          () => const BarsPage()),
+                      for (final t in const [
+                        LuogoTipo.drinkroom,
+                        LuogoTipo.pub,
                       ])
                         _SubItem(
                           t.icon,
@@ -188,6 +205,11 @@ class AppDrawer extends StatelessWidget {
                         LuogoTipo.sport.icon,
                         l10n.t(LuogoTipo.sport.navKey),
                         () => const LuoghiPage(tipo: LuogoTipo.sport),
+                      ),
+                      _SubItem(
+                        LuogoTipo.discoteca.icon,
+                        l10n.t(LuogoTipo.discoteca.navKey),
+                        () => const LuoghiPage(tipo: LuogoTipo.discoteca),
                       ),
                       _SubItem(Icons.place_outlined, l10n.mapNav,
                           () => const MapPage()),

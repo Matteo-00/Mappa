@@ -398,7 +398,9 @@ class RestaurantDetailPage extends StatelessWidget {
             mapKind == MapKind.streetfood ||
             mapKind == MapKind.bnb ||
             mapKind == MapKind.pub ||
-            mapKind == MapKind.gelateria)
+            mapKind == MapKind.gelateria ||
+            mapKind == MapKind.drinkroom ||
+            mapKind == MapKind.discoteca)
       ? RatingKind.stelle
       : RatingKind.crescia;
 

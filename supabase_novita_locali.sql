@@ -1,6 +1,6 @@
 -- ============================================================
 -- Visit Gubbio — Novità locali
---   1. Nuove categorie Pub e Gelaterie (tabella luoghi)
+--   1. Nuove categorie Pub, Gelaterie, Drink room e Discoteche (tabella luoghi)
 --   2. Sezione Menu / Listino prezzi separata dalle foto
 --   3. Posti auto dei parcheggi
 --   4. Eventi proposti dai titolari (approvazione entro 3 giorni)
@@ -10,12 +10,12 @@
 -- ============================================================
 
 
--- 1. PUB E GELATERIE --------------------------------------------------
+-- 1. PUB, GELATERIE, DRINK ROOM E DISCOTECHE --------------------------------------------------
 ALTER TABLE public.luoghi DROP CONSTRAINT IF EXISTS luoghi_tipo_check;
 ALTER TABLE public.luoghi
   ADD CONSTRAINT luoghi_tipo_check
   CHECK (tipo IN ('chiesa', 'museo', 'negozio', 'sport', 'parcheggio', 'agriturismo',
-                  'ascensore', 'bagno', 'streetfood', 'bnb', 'pub', 'gelateria'));
+                  'ascensore', 'bagno', 'streetfood', 'bnb', 'pub', 'gelateria', 'drinkroom', 'discoteca'));
 
 
 -- 2. MENU (fino a 6 foto, separate dalle 6 foto del locale) -----------

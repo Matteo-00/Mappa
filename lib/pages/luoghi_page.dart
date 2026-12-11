@@ -212,6 +212,8 @@ class _LuoghiPageState extends State<LuoghiPage> {
         LuogoTipo.streetfood,
         LuogoTipo.pub,
         LuogoTipo.gelateria,
+        LuogoTipo.drinkroom,
+        LuogoTipo.discoteca,
         LuogoTipo.agriturismo,
         LuogoTipo.bnb,
         LuogoTipo.negozio,

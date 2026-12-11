@@ -54,6 +54,8 @@ class MapKind {
   static const bnb = 'bnb';
   static const pub = 'pub';
   static const gelateria = 'gelateria';
+  static const drinkroom = 'drinkroom';
+  static const discoteca = 'discoteca';
 
   /// Tappa di un itinerario (compare solo quando si apre un itinerario).
   static const stop = 'stop';
@@ -83,6 +85,8 @@ class MapKind {
       case bnb:
       case pub:
       case gelateria:
+      case drinkroom:
+      case discoteca:
         return kind;
       default:
         return 'itin';
@@ -526,6 +530,8 @@ class _MapPageState extends State<MapPage> {
       case MapKind.bnb:
       case MapKind.pub:
       case MapKind.gelateria:
+      case MapKind.drinkroom:
+      case MapKind.discoteca:
         return _showLuoghi[LuogoTipoInfo.parse(kind)] ?? true;
       default:
         return _showItinerari;
@@ -558,6 +564,8 @@ class _MapPageState extends State<MapPage> {
       case MapKind.bnb:
       case MapKind.pub:
       case MapKind.gelateria:
+      case MapKind.drinkroom:
+      case MapKind.discoteca:
         final tipo = LuogoTipoInfo.parse(kind);
         if (tipo != null) _showLuoghi[tipo] = value;
         break;
@@ -1145,10 +1153,11 @@ class _MapPageState extends State<MapPage> {
   /// Tutti i tipi di punto che si possono accendere / spegnere.
   static const List<String> _allKinds = [
     MapKind.restaurant,
-    MapKind.bar,
     MapKind.pub,
     MapKind.streetfood,
     MapKind.gelateria,
+    MapKind.bar,
+    MapKind.drinkroom,
     MapKind.hotel,
     MapKind.agriturismo,
     MapKind.bnb,
@@ -1157,6 +1166,7 @@ class _MapPageState extends State<MapPage> {
     MapKind.itinerary,
     MapKind.negozio,
     MapKind.sport,
+    MapKind.discoteca,
     MapKind.parcheggio,
     MapKind.ascensore,
     MapKind.bagno,
@@ -1233,11 +1243,12 @@ class _MapPageState extends State<MapPage> {
       (_l.t('mapGroupEat'), Icons.restaurant_menu,
           [
             MapKind.restaurant,
-            MapKind.bar,
             MapKind.pub,
             MapKind.streetfood,
             MapKind.gelateria,
           ]),
+      (_l.t('mapGroupDrink'), Icons.local_bar_outlined,
+          [MapKind.bar, MapKind.drinkroom, MapKind.pub]),
       (_l.t('mapGroupSleep'), Icons.hotel_outlined,
           [MapKind.hotel, MapKind.agriturismo, MapKind.bnb]),
       (_l.t('mapGroupVisit'), Icons.account_balance_outlined,
@@ -1246,6 +1257,7 @@ class _MapPageState extends State<MapPage> {
           [
             MapKind.negozio,
             MapKind.sport,
+            MapKind.discoteca,
             MapKind.parcheggio,
             MapKind.ascensore,
             MapKind.bagno,

@@ -92,12 +92,19 @@ class _AddLuogoPageState extends State<AddLuogoPage> {
         return 'Pub';
       case LuogoTipo.gelateria:
         return 'Gelateria';
+      case LuogoTipo.drinkroom:
+        return 'Drink room';
+      case LuogoTipo.discoteca:
+        return 'Discoteca';
     }
   }
 
   /// "Chiesa aggiunta!" / "Museo aggiunto!"...
   String get _doneMessage {
-    final fem = _tipo == LuogoTipo.chiesa || _tipo == LuogoTipo.gelateria;
+    final fem = _tipo == LuogoTipo.chiesa ||
+        _tipo == LuogoTipo.gelateria ||
+        _tipo == LuogoTipo.drinkroom ||
+        _tipo == LuogoTipo.discoteca;
     final suffix = fem ? 'a' : 'o';
     return _isEditing
         ? '$_kindLabel aggiornat$suffix!'

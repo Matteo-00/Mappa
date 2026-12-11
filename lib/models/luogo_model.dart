@@ -17,6 +17,8 @@ enum LuogoTipo {
   bnb,
   pub,
   gelateria,
+  drinkroom,
+  discoteca,
 }
 
 extension LuogoTipoInfo on LuogoTipo {
@@ -57,6 +59,10 @@ extension LuogoTipoInfo on LuogoTipo {
         return Icons.sports_bar_outlined;
       case LuogoTipo.gelateria:
         return Icons.icecream_outlined;
+      case LuogoTipo.drinkroom:
+        return Icons.local_bar_outlined;
+      case LuogoTipo.discoteca:
+        return Icons.nightlife_outlined;
     }
   }
 
@@ -87,6 +93,10 @@ extension LuogoTipoInfo on LuogoTipo {
         return const Color(0xFF8D5524);
       case LuogoTipo.gelateria:
         return const Color(0xFFE5739D);
+      case LuogoTipo.drinkroom:
+        return const Color(0xFF6A1B9A);
+      case LuogoTipo.discoteca:
+        return const Color(0xFF283593);
     }
   }
 
@@ -117,6 +127,10 @@ extension LuogoTipoInfo on LuogoTipo {
         return 30; // ambra, come la birra
       case LuogoTipo.gelateria:
         return 330; // rosa
+      case LuogoTipo.drinkroom:
+        return 285; // viola
+      case LuogoTipo.discoteca:
+        return 240; // blu notte
     }
   }
 
@@ -129,13 +143,16 @@ extension LuogoTipoInfo on LuogoTipo {
       this == LuogoTipo.streetfood ||
       this == LuogoTipo.bnb ||
       this == LuogoTipo.pub ||
-      this == LuogoTipo.gelateria;
+      this == LuogoTipo.gelateria ||
+      this == LuogoTipo.drinkroom ||
+      this == LuogoTipo.discoteca;
 
-  /// Locali di "Dove mangiare" (hanno il menu).
+  /// Locali di "Dove mangiare" e "Dove bere" (hanno il menu).
   bool get isFood =>
       this == LuogoTipo.streetfood ||
       this == LuogoTipo.pub ||
-      this == LuogoTipo.gelateria;
+      this == LuogoTipo.gelateria ||
+      this == LuogoTipo.drinkroom;
 
   /// Chiese e musei si collegano ai contenuti di "Storia di Gubbio".
   bool get hasStoria =>

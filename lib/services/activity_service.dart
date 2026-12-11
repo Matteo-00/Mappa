@@ -255,6 +255,8 @@ class ActivityService {
     MapKind.bnb,
     MapKind.pub,
     MapKind.gelateria,
+    MapKind.drinkroom,
+    MapKind.discoteca,
   };
 
   /// Tabella dell'attività, oppure null se per quel tipo non ci sono
@@ -284,6 +286,7 @@ class ActivityService {
       case MapKind.streetfood:
       case MapKind.pub:
       case MapKind.gelateria:
+      case MapKind.drinkroom:
         return 'galMenuOnly';
       default:
         return 'galListinoOnly';

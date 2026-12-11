@@ -42,7 +42,7 @@ import { importPKCS8, SignJWT } from "npm:jose@5.9.6";
 
 const TABLES = ["ristoranti", "bar", "hotel", "luoghi"];
 // Tra i "luoghi" si possono gestire solo questi tipi.
-const LUOGHI_GESTIBILI = ["agriturismo", "negozio", "sport", "streetfood", "bnb", "pub", "gelateria"];
+const LUOGHI_GESTIBILI = ["agriturismo", "negozio", "sport", "streetfood", "bnb", "pub", "gelateria", "drinkroom", "discoteca"];
 // Campi che il titolare può cambiare (posizione, categoria, voto della
 // redazione e collegamenti restano agli admin).
 const CAMPI = ["nome", "descrizione", "indirizzo", "telefono", "sito_web", "tags", "image_url", "galleria", "menu"];
@@ -175,6 +175,8 @@ function tuoLocale(table: string, tipo: unknown) {
     case "agriturismo": return "il tuo agriturismo";
     case "pub": return "il tuo pub";
     case "gelateria": return "la tua gelateria";
+    case "drinkroom": return "la tua drink room";
+    case "discoteca": return "la tua discoteca";
     case "streetfood": return "il tuo locale";
     case "bnb": return "il tuo B&B";
     case "negozio": return "la tua bottega";
