@@ -33,22 +33,41 @@ cd "$PROGETTO"
 
 verde "Progetto: $PROGETTO"
 
-# File che Flutter/CocoaPods rigenerano da soli: li rimettiamo come su git,
-# così il pull non si blocca.
-git checkout -- pubspec.lock ios/Podfile.lock windows/ macos/ linux/ 2>/dev/null || true
+# File che Flutter rigenera da solo: li rimettiamo come su git (uno per
+# volta, così un percorso che manca non blocca gli altri).
+for f in pubspec.lock ios/Podfile.lock windows macos linux; do
+  git checkout -- "$f" 2>/dev/null || true
+done
 
-if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
-  rosso "Ci sono modifiche non salvate nel progetto:"
-  git status --short --untracked-files=no
+# Le impostazioni iOS di questo Mac (firma/Team di Xcode, Pods) restano:
+# servono per la build. Le mettiamo da parte durante il pull e poi le
+# rimettiamo.
+ALTRE="$(git status --porcelain --untracked-files=no | grep -v ' ios/' || true)"
+if [[ -n "$ALTRE" ]]; then
+  rosso "Ci sono modifiche non salvate nel progetto (fuori da ios/):"
+  echo "$ALTRE"
   echo
   echo "Salvale o annullale (git stash) e rilancia 'testflight'."
   exit 1
+fi
+
+IOS_LOCALI=0
+if [[ -n "$(git status --porcelain --untracked-files=no -- ios)" ]]; then
+  IOS_LOCALI=1
+  git stash push --quiet -m "testflight: impostazioni iOS locali" -- ios
 fi
 
 verde "Passo su main e scarico l'ultima versione"
 git fetch origin
 git checkout main
 git pull --ff-only origin main
+
+if [[ "$IOS_LOCALI" == 1 ]]; then
+  if ! git stash pop --quiet; then
+    rosso "Non riesco a rimettere le impostazioni iOS locali: sono salvate in 'git stash list'."
+    exit 1
+  fi
+fi
 
 verde "Dipendenze Flutter"
 flutter pub get
