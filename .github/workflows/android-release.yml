@@ -17,9 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      # Usa il branch scelto in "Run workflow" (di solito main).
       - uses: actions/checkout@v4
-        with:
-          ref: main
 
       - uses: actions/setup-java@v4
         with:
