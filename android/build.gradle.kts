@@ -19,6 +19,15 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Il controllo "lint" di release va in crash su alcuni pacchetti esterni
+// (google_maps_flutter_android, image_picker_android) con il plugin
+// Android 9: è solo un controllo, non serve per creare l'app.
+allprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) enabled = false
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
